@@ -1,0 +1,33 @@
+name: Build
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ipa:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Icon
+        run: swift scripts/icon.swift Assets.xcassets
+      - name: Project
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen
+      - name: Build
+        run: |
+          xcodebuild -project Rykoshet.xcodeproj -scheme Rykoshet -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO build
+      - name: Package
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/Rykoshet.app Payload/
+          zip -qry Rykoshet.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Rykoshet
+          path: Rykoshet.ipa
+          if-no-files-found: error

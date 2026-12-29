@@ -1,0 +1,7 @@
+Assets.xcassets/
+Info.plist
+*.xcodeproj/
+build/
+Payload/
+*.ipa
+.claude/
