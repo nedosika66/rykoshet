@@ -311,6 +311,9 @@ final class World {
         if started {
             moveEnemies()
             moveBullets()
+        } else {
+            // До першого ривка вороги лише з'являються й чекають.
+            for e in enemies where e.spawn > 0 { e.spawn -= Config.step }
         }
         touchEnemies()
         enemies.removeAll { !$0.alive }
