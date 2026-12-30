@@ -1,7 +1,12 @@
-Assets.xcassets/
+AppIcon.appiconset/
+Launch.colorset/
 Info.plist
 *.xcodeproj/
 build/
 Payload/
 *.ipa
 .claude/
+scratch/
+shots/
+kenney_raw/
+/*.png

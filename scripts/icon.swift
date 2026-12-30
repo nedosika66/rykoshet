@@ -1,4 +1,4 @@
-// Генерує Assets.xcassets з іконкою та кольором запуску: swift scripts/icon.swift <тека>
+// Додає іконку та колір запуску в каталог ресурсів: swift scripts/icon.swift Assets/Assets.xcassets
 import CoreGraphics
 import Foundation
 import ImageIO
@@ -14,42 +14,45 @@ let ctx = CGContext(data: nil, width: 1024, height: 1024, bitsPerComponent: 8, b
 func color(_ hex: Int, _ a: CGFloat = 1) -> CGColor {
     CGColor(colorSpace: space, components: [CGFloat(hex >> 16 & 255) / 255, CGFloat(hex >> 8 & 255) / 255, CGFloat(hex & 255) / 255, a])!
 }
-func shape(_ c: CGColor, _ pts: [(CGFloat, CGFloat)], dx: CGFloat = 0, dy: CGFloat = 0) {
-    ctx.setFillColor(c)
-    ctx.addLines(between: pts.map { CGPoint(x: $0.0 + dx, y: $0.1 + dy) })
-    ctx.closePath()
-    ctx.fillPath()
+func gradient(_ a: Int, _ b: Int, _ from: CGFloat, _ to: CGFloat) {
+    let g = CGGradient(colorsSpace: space, colors: [color(a), color(b)] as CFArray, locations: [0, 1])!
+    ctx.drawLinearGradient(g, start: CGPoint(x: 512, y: from), end: CGPoint(x: 512, y: to), options: [])
 }
-func disc(_ c: CGColor, _ x: CGFloat, _ y: CGFloat, _ r: CGFloat) {
-    ctx.setFillColor(c)
-    ctx.fillEllipse(in: CGRect(x: x - r, y: y - r, width: r * 2, height: r * 2))
-}
-let back = color(0x14213D), cream = color(0xFFF1D0), red = color(0xFF5A5F), gold = color(0xFFC93C)
-let shade = color(0x000000, 0.38)
 
-ctx.setFillColor(back)
-ctx.fill(CGRect(x: 0, y: 0, width: 1024, height: 1024))
-disc(shade, 540, 470, 400)
-disc(gold, 512, 502, 400)
-let scarf: [(CGFloat, CGFloat)] = [(330, 330), (512, 250), (694, 330), (720, 230), (600, 170), (640, 40), (540, 70), (490, 165), (310, 235)]
-let head: [(CGFloat, CGFloat)] = [(236, 850), (410, 706), (614, 706), (788, 850), (806, 530), (512, 220), (218, 530)]
-shape(shade, scarf, dx: 28, dy: -32)
-shape(red, scarf)
-shape(shade, head, dx: 28, dy: -32)
-shape(cream, head)
-shape(red, [(278, 770), (372, 690), (284, 610)])
-shape(red, [(746, 770), (652, 690), (740, 610)])
-disc(back, 400, 520, 38)
-disc(back, 624, 520, 38)
-disc(back, 512, 262, 46)
+gradient(0x160A30, 0x6A1FB8, 1024, 0)
+ctx.saveGState()
+ctx.addEllipse(in: CGRect(x: 132, y: 132, width: 760, height: 760))
+ctx.clip()
+gradient(0xFFD23C, 0xFF2FA0, 892, 132)
+ctx.restoreGState()
+ctx.setFillColor(color(0x4A1788))
+for i in 0..<5 { ctx.fill(CGRect(x: 100, y: 160 + CGFloat(i) * 66, width: 824, height: 30 - CGFloat(i) * 5)) }
+
+// Траєкторія рикошету
+ctx.setLineCap(.round)
+ctx.setLineJoin(.round)
+ctx.setShadow(offset: .zero, blur: 50, color: color(0x28E6FF))
+ctx.setStrokeColor(color(0x28E6FF))
+ctx.setLineWidth(34)
+ctx.addLines(between: [CGPoint(x: 90, y: 330), CGPoint(x: 330, y: 80), CGPoint(x: 512, y: 512)])
+ctx.strokePath()
+
+let heroURL = root.appendingPathComponent("Sprites.spriteatlas/hero.imageset/hero.png")
+let hero = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(heroURL as CFURL, nil)!, 0, nil)!
+ctx.setShadow(offset: CGSize(width: 24, height: -30), blur: 40, color: color(0x000000, 0.6))
+ctx.interpolationQuality = .high
+ctx.translateBy(x: 512, y: 540)
+ctx.rotate(by: 1.18)
+let k: CGFloat = 4.6
+let w = CGFloat(hero.width) * k, h = CGFloat(hero.height) * k
+ctx.draw(hero, in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
 
 let out = CGImageDestinationCreateWithURL(iconDir.appendingPathComponent("icon.png") as CFURL, "public.png" as CFString, 1, nil)!
 CGImageDestinationAddImage(out, ctx.makeImage()!, nil)
 guard CGImageDestinationFinalize(out) else { fatalError("icon write failed") }
 
 let info = #""info":{"author":"xcode","version":1}"#
-try "{\(info)}".write(to: root.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
 try #"{"images":[{"filename":"icon.png","idiom":"universal","platform":"ios","size":"1024x1024"}],\#(info)}"#
     .write(to: iconDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)
-try #"{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x14","green":"0x21","blue":"0x3D","alpha":"1.000"}}}],\#(info)}"#
+try #"{"colors":[{"idiom":"universal","color":{"color-space":"srgb","components":{"red":"0x16","green":"0x0A","blue":"0x30","alpha":"1.000"}}}],\#(info)}"#
     .write(to: colorDir.appendingPathComponent("Contents.json"), atomically: true, encoding: .utf8)

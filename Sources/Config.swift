@@ -1,90 +1,111 @@
 import UIKit
 
-/// Увесь баланс і стиль гри в одному місці. Відстані в пунктах, час у секундах.
+/// Увесь баланс гри. Відстані в пунктах світу, час у секундах, кути в радіанах.
 enum Config {
-    // Симуляція
     static let step = 1.0 / 120.0
     static let maxFrame = 0.05
+    static let tile = 44.0
+    static let firstFloor = 0
 
-    // Приціл
+    // Приціл і ривок
     static let slowScale = 0.10
     static let slowDuration = 2.0
-    static let minDrag = 22.0
+    static let minDrag = 20.0
+    static let fullDrag = 165.0
     static let previewBounces = 2
-    static let previewSpacing = 16.0
+    static let previewSpacing = 15.0
     static let inputBuffer = 0.25
-
-    // Герой
-    static let heroRadius = 16.0
-    static let startLives = 3
-    static let maxLives = 6
-    static let dashSpeed = 1600.0
-    static let dashLength = 1700.0
+    static let heroRadius = 13.0
+    static let dashSpeed = 1050.0
+    static let dashShort = 90.0
+    static let dashLong = 520.0
     static let dashBounces = 3
-    static let dashReach = 5.0
-    static let brakeDamping = 14.0
-    static let brakeEndSpeed = 180.0
-    static let hurtSafeTime = 1.3
-    static let hurtPushRadius = 130.0
-    static let hurtPushSpeed = 520.0
+    static let dashReach = 6.0
+    static let brakeDamping = 13.0
+    static let brakeEndSpeed = 150.0
 
-    // Підсилення
-    static let upgradeEvery = 3
-    static let longerDash = 1.3
-    static let blastRadius = 80.0
-    static let blastRadiusPerLevel = 25.0
-    static let boltRange = 190.0
+    // Стрільба
+    static let magazine = 6
+    static let ammoPerKill = 2
+    static let shotSpeed = 760.0
+    static let shotGap = 0.12
+    static let aimAssist = 42.0
+    static let pickupMagnet = 80.0
+
+    // Двері та шум
+    static let doorStun = 2.2
+    static let doorReach = 100.0
+    static let doorPush = 300.0
+    static let hearShot = 380.0
+    static let hearCrash = 170.0
 
     // Вороги
-    static let enemyRadius = 18.0
-    static let spawnTime = 0.7
-    static let spawnDistance = 230.0
-    static let chaserSpeed = 78.0
-    static let shooterSpeed = 52.0
-    static let shieldSpeed = 50.0
-    static let shieldTurn = 1.7
-    static let shieldCover = 0.1
-    static let shooterNear = 170.0
-    static let shooterFar = 270.0
-    static let shootEvery = 2.4
-    static let shootWindup = 0.45
-    static let bulletSpeed = 215.0
-    static let bulletRadius = 6.0
-    static let chaserPoints = 100
-    static let shooterPoints = 150
-    static let shieldPoints = 200
+    static let enemyRadius = 13.0
+    static let sight = 270.0
+    static let sightAngle = 0.62
+    static let senseRadius = 42.0
+    static let patrolSpeed = 46.0
+    static let searchSpeed = 96.0
+    static let rushSpeed = 168.0
+    static let gunnerSpeed = 74.0
+    static let turnSpeed = 7.0
+    static let searchTime = 6.0
+    static let forgetTime = 0.5
+    static let shotWindup = 0.4
+    static let batReach = 36.0
+    static let batWindup = 0.24
+    static let batRest = 0.6
+    static let pistolRest = 0.85
+    static let pistolRange = 235.0
+    static let shotgunRest = 1.35
+    static let shotgunRange = 150.0
+    static let pellets = 5
+    static let pelletSpread = 0.27
+    static let pelletLife = 0.55
+    static let enemyShotSpeed = 400.0
 
-    // Кімнати
-    static let shooterFromRoom = 2
-    static let shieldFromRoom = 3
-    static let blocksFromRoom = 4
-    static let maxBlocks = 3
-    static let blockSizes = [CGSize(width: 96, height: 44), CGSize(width: 48, height: 104), CGSize(width: 70, height: 70)]
-    static let clearPause = 0.8
-    static func enemyCount(room: Int) -> Int { min(12, 2 + Int((Double(room) * 0.85).rounded(.up))) }
-    static func pace(room: Int) -> Double { min(1.9, 1 + Double(room - 1) * 0.045) }
+    // Бос
+    static let bossHealth = 5
+    static let bossRadius = 21.0
+    static let bossSpeed = 88.0
+    static let bossShield = 0.45
+    static let bossVolleys = 3
+    static let bossVolleyGap = 0.22
+    static let bossRest = 0.9
+    static let bossCharge = 440.0
+    static let bossChargeTime = 0.9
+    static let bossDaze = 1.1
+
+    // Підсилення
+    static let longerDash = 1.3
+    static let blastRadius = 85.0
+    static let blastRadiusPerLevel = 25.0
+    static let boltRange = 170.0
+    static let extraMagazine = 3
+    static let armorSafeTime = 1.2
 
     // Відчуття
+    static let zoom = 1.15
+    static let cameraEase = 6.5
+    static let cameraLead = 70.0
+    static let cameraMargin = 70.0
+    static let cameraTilt = 0.045
     static let hitStop = 0.060
-    static let stretch = 0.45
-    static let trailTime = 0.24
-    static let trailRadius = 11.0
-    static let scrapsPerKill = 16
-    static let shakeKill = 7.0
-    static let shakeBounce = 3.0
-    static let shakeHurt = 14.0
+    static let stretch = 0.32
+    static let comboTime = 2.6
+    static let maxDecals = 150
+    static let shakeKill = 6.0
+    static let shakeShot = 3.5
+    static let shakeCrash = 7.0
+    static let shakeDeath = 15.0
+    static let restartDelay = 0.75
 
-    // Стиль
-    static let back = UIColor(hex: 0x14213D)
-    static let cream = UIColor(hex: 0xFFF1D0)
-    static let red = UIColor(hex: 0xFF5A5F)
-    static let gold = UIColor(hex: 0xFFC93C)
-    /// Тінь лише затемнює те, на що падає.
-    static let shadow = UIColor(white: 0, alpha: 1)
-    static let shadowAlpha = 0.38
-    static let shadowOffset = CGPoint(x: 5, y: -6)
-    static let font = "AvenirNext-Heavy"
-    static let fontSmall = "AvenirNext-DemiBold"
+    // Кольори інтерфейсу та ефектів
+    static let pink = UIColor(hex: 0xFF2FA0)
+    static let cyan = UIColor(hex: 0x28E6FF)
+    static let gold = UIColor(hex: 0xFFD23C)
+    static let ink = UIColor(hex: 0x160A30)
+    static let blood = UIColor(hex: 0xD3123F)
 }
 
 extension UIColor {

@@ -18,7 +18,7 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.backgroundColor = Config.back
+        window.backgroundColor = Config.ink
         window.rootViewController = GameController()
         window.makeKeyAndVisible()
         self.window = window
@@ -35,8 +35,8 @@ final class GameController: UIViewController {
 
     override func loadView() {
         skView.ignoresSiblingOrder = true
-        skView.preferredFramesPerSecond = 120
-        skView.backgroundColor = Config.back
+        skView.preferredFramesPerSecond = 60
+        skView.backgroundColor = Config.ink
         view = skView
     }
 

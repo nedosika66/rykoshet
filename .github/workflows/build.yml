@@ -11,7 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Icon
-        run: swift scripts/icon.swift Assets.xcassets
+        run: swift scripts/icon.swift Assets/Assets.xcassets
       - name: Project
         run: |
           command -v xcodegen || brew install xcodegen

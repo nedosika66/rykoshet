@@ -9,7 +9,7 @@ targets:
     platform: iOS
     sources:
       - Sources
-      - Assets.xcassets
+      - Assets/Assets.xcassets
     info:
       path: Info.plist
       properties:
@@ -23,7 +23,6 @@ targets:
         UIStatusBarHidden: true
         UIRequiresFullScreen: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
