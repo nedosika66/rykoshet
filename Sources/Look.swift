@@ -6,7 +6,6 @@ import simd
 enum Look {
     private static let atlas = SKTextureAtlas(named: "Sprites")
     private static var cache: [String: SKTexture] = [:]
-    private static let tileSize = CGSize(width: Config.tile, height: Config.tile)
 
     enum Z {
         static let floor = 0.0, rug = 1.0, light = 2.0, shade = 3.0, decal = 4.0, pickup = 6.0
@@ -85,31 +84,37 @@ enum Look {
         let t = Config.tile
         let neon = UIColor(hex: map.plan.neon), wall = UIColor(hex: map.plan.wall)
 
-        let under = sprite("soft_box", z: -2, tint: .black, alpha: 0.65)
-        under.size = CGSize(width: map.size.x * 1.62, height: map.size.y * 1.62)
-        under.position = (map.size / 2).cg
-        root.addChild(under)
+        // Над прірвою тіні від будинку немає.
+        let abyss = map.gaps.contains(true) && map.plan.gapArt.isEmpty
+        if !abyss {
+            let under = sprite("soft_box", z: -2, tint: .black, alpha: 0.65)
+            under.size = CGSize(width: map.size.x * 1.62, height: map.size.y * 1.62)
+            under.position = (map.size / 2).cg
+            root.addChild(under)
+        }
 
         for i in 0..<(map.cols * map.rows) {
             let p = map.center(i)
-            if map.walls[i] {
-                let block = sprite("pixel", z: Z.wall, tint: wall)
-                block.size = tileSize
-                block.position = p.cg
-                root.addChild(block)
+            if map.walls[i] || map.gaps[i] {
+                let gap = map.gaps[i]
+                if !gap || !map.plan.gapArt.isEmpty {
+                    let block = sprite(gap ? map.plan.gapArt : map.plan.wallArt, z: gap ? Z.floor : Z.wall, tint: gap ? UIColor(hex: 0x2F8CF0) : wall)
+                    block.size = CGSize(width: t + 0.4, height: t + 0.4)
+                    block.position = p.cg
+                    root.addChild(block)
+                }
                 let c = i % map.cols
                 let sides: [(Int, Vec, Bool)] = [(c > 0 ? i - 1 : -1, Vec(-1, 0), true), (c < map.cols - 1 ? i + 1 : -1, Vec(1, 0), true),
                                                  (i - map.cols, Vec(0, 1), false), (i + map.cols, Vec(0, -1), false)]
-                for (n, d, upright) in sides where !map.isWall(n) {
-                    let line = sprite("neon", z: Z.neon, tint: neon, glow: true)
+                for (n, d, upright) in sides where !map.isWall(n) && !map.gaps[n] {
+                    let line = sprite("neon", z: gap ? Z.rug : Z.neon, tint: neon, alpha: map.plan.neonPower, glow: true)
                     line.position = (p + d * (t / 2 - 2)).cg
                     line.zRotation = upright ? .pi / 2 : 0
                     root.addChild(line)
                 }
                 continue
             }
-            let room = map.roomOf[i]
-            let style = room >= 0 ? map.plan.rooms[room % map.plan.rooms.count] : map.plan.rooms[map.roomOf[neighbour(map, i)] % map.plan.rooms.count]
+            let style = map.style(i)
             var art = map.dance[i] ? "floor_dance" : style.floor
             if art == "floor_wood" && (i / map.cols + i) % 3 == 0 { art = "floor_wood2" }
             let tile = sprite(art, z: Z.floor, tint: UIColor(hex: style.color))
@@ -134,7 +139,7 @@ enum Look {
         for cells in map.roomCells where cells.count > 8 {
             let spots = cells.map(map.center)
             let lo = spots.reduce(spots[0]) { simd_min($0, $1) }, hi = spots.reduce(spots[0]) { simd_max($0, $1) }
-            let light = sprite("soft", z: Z.light, tint: UIColor(hex: 0xFFF3DC), alpha: 0.34, glow: true)
+            let light = sprite("soft", z: Z.light, tint: UIColor(hex: 0xFFF3DC), alpha: map.plan.outdoor ? 0.2 : 0.34, glow: true)
             light.size = CGSize(width: (hi.x - lo.x + t) * 1.25, height: (hi.y - lo.y + t) * 1.25)
             light.position = ((lo + hi) / 2).cg
             root.addChild(light)
@@ -172,10 +177,6 @@ enum Look {
         return (root, dance)
     }
 
-    private static func neighbour(_ map: Map, _ i: Int) -> Int {
-        [i + map.cols, i - map.cols, i - 1, i + 1].first { !map.isWall($0) && map.roomOf[$0] >= 0 } ?? map.roomCells[0][0]
-    }
-
     /// Двері, скло чи меблі разом із тінню.
     static func thing(_ t: Thing) -> SKNode {
         let node = SKNode()
@@ -184,7 +185,14 @@ enum Look {
         switch t.kind {
         case .door: (art, z) = ("door", Z.door)
         case .glass: (art, z) = ("glass", Z.door)
-        case let .prop(p): (art, z) = (p.art, Z.prop)
+        case let .prop(p):
+            let pick = p.variants > 0 ? "_\(Int(t.center.x * 3 + t.center.y * 7) / 22 % p.variants)" : ""
+            (art, z) = (p.art + pick, Z.prop)
+            if p.glows {
+                let light = sprite("soft", z: Z.light + 0.6, tint: UIColor(hex: 0xFFE9A8), alpha: 0.6, glow: true)
+                light.size = CGSize(width: 280, height: 280)
+                node.addChild(light)
+            }
         }
         let body = sprite(art, z: z)
         body.zRotation = t.flat ? 0 : .pi / 2
@@ -232,19 +240,13 @@ final class PersonNode: SKNode {
     private var pips: [SKSpriteNode] = []
     private let mark = Look.text("!", 26, Config.gold)
     private let cone = SKShapeNode()
+    private let laser = SKSpriteNode(color: Config.pink, size: CGSize(width: 100, height: 2))
     private let kind: EnemyKind?
     private let big: Double
 
-    init(_ kind: EnemyKind?) {
+    init(_ kind: EnemyKind?, health: Int = 0) {
         self.kind = kind
-        let art: String
-        switch kind {
-        case nil: art = "hero"
-        case .bat: art = "bat_man"
-        case .pistol: art = "gun_man"
-        case .shotgun: art = "shot_man"
-        case .boss: art = "boss"
-        }
+        let art = kind?.art ?? "hero"
         big = kind == .boss ? 1.6 : 1.12
         body = Look.sprite(art, z: kind == nil ? Look.Z.hero : Look.Z.enemy)
         shade = Look.sprite("soft", z: Look.Z.bodyShade, tint: .black, alpha: 0.8)
@@ -253,6 +255,18 @@ final class PersonNode: SKNode {
         super.init()
         addChild(shade)
         addChild(body)
+        if kind == .shield {
+            let plate = Look.sprite("shield", z: 0.5)
+            plate.position = CGPoint(x: 19, y: 0)
+            body.addChild(plate)
+        }
+        if kind == .sniper {
+            laser.anchorPoint = CGPoint(x: 0, y: 0.5)
+            laser.zPosition = Look.Z.bullet
+            laser.blendMode = .add
+            laser.isHidden = true
+            addChild(laser)
+        }
         if kind == .bat {
             let b = Look.sprite("bat", z: 0.5)
             b.anchorPoint = CGPoint(x: 0.08, y: 0.5)
@@ -277,10 +291,10 @@ final class PersonNode: SKNode {
             }
         }
         if kind == .boss {
-            for i in 0..<Config.bossHealth {
+            for i in 0..<health {
                 let p = Look.sprite("dot", z: Look.Z.text, tint: Config.pink)
                 p.size = CGSize(width: 9, height: 9)
-                p.position = CGPoint(x: Double(i - Config.bossHealth / 2) * 13, y: 36)
+                p.position = CGPoint(x: (Double(i) - Double(health - 1) / 2) * 13, y: 36)
                 pips.append(p)
                 addChild(p)
             }
@@ -320,7 +334,13 @@ final class PersonNode: SKNode {
         } else {
             body.alpha = 1
         }
-        if let w = e.windup, kind != .bat {
+        if kind == .sniper {
+            // Промінь попереджає, куди полетить куля.
+            laser.isHidden = e.windup == nil
+            laser.size = CGSize(width: map.look(p, Vec(angle: e.facing), Config.sniperRange * 1.3), height: 1.5 + ready * 1.5)
+            laser.zRotation = e.facing
+        }
+        if let w = e.windup, kind?.isMelee != true {
             body.color = Config.pink
             body.colorBlendFactor = Int(w * 24) % 2 == 0 ? 0.45 : 0
         } else {
@@ -336,7 +356,7 @@ final class PersonNode: SKNode {
             s.position = CGPoint(x: cos(a) * 17, y: 12 + sin(a) * 8)
         }
         for (i, pip) in pips.enumerated() { pip.isHidden = i >= e.health || e.mood != .attack }
-        drawCone(e, p, map, sight, visible: near && e.stun <= 0 && kind != .boss)
+        drawCone(e, p, map, kind == .sniper ? sight * Config.sniperSight : sight, visible: near && e.stun <= 0 && kind != .boss)
     }
 
     private func drawCone(_ e: Enemy, _ p: Vec, _ map: Map, _ sight: Double, visible: Bool) {

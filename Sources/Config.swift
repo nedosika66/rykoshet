@@ -5,7 +5,6 @@ enum Config {
     static let step = 1.0 / 120.0
     static let maxFrame = 0.05
     static let tile = 44.0
-    static let firstFloor = 0
 
     // Приціл і ривок
     static let slowScale = 0.10
@@ -73,8 +72,25 @@ enum Config {
     static let pelletLife = 0.55
     static let enemyShotSpeed = 400.0
 
+    static let threatPace = 0.35
+    static let runnerSpeed = 225.0
+    static let runnerWindup = 0.16
+    static let shieldSpeed = 92.0
+    static let shieldTurn = 2.3
+    static let shieldCover = 0.15
+    static let sniperRest = 1.5
+    static let sniperRange = 420.0
+    static let sniperWindup = 0.95
+    static let sniperShotSpeed = 900.0
+    static let sniperSight = 1.6
+    static let barrelRadius = 100.0
+    static let barrelHurtRadius = 78.0
+    static let endlessLives = 3
+
     // Бос
-    static let bossHealth = 5
+    static let bossRingShots = 14
+    static let bossRingSpeed = 250.0
+    static let bossGuards = 4
     static let bossRadius = 21.0
     static let bossSpeed = 88.0
     static let bossShield = 0.45

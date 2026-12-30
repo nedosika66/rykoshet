@@ -130,6 +130,129 @@ def rack(d, k):
 save("rack", canvas(T, T, rack))
 
 
+# Вулиця, парк, порт, метро, дах
+floor("floor_grass", 2, 1.6)
+floor("floor_sand", 5, 1.3)
+floor("floor_water", 19, 1.5)
+save("floor_asphalt", Image.fromarray(np.clip(226 + np.random.default_rng(5).normal(0, 7, (T // 3, T // 3)), 180, 255).astype(np.uint8)).resize((T, T), Image.BICUBIC).convert("RGBA"))
+
+
+def marked(name, boxes):
+    im = saved["floor_asphalt"].copy()
+    im = Image.fromarray((np.asarray(im) * [0.86, 0.86, 0.86, 1]).astype(np.uint8))
+    for b in boxes:
+        ImageDraw.Draw(im).rectangle(b, fill=(255, 255, 255, 255))
+    save(name, im)
+
+save("floor_road", Image.fromarray((np.asarray(saved["floor_asphalt"]) * [0.86, 0.86, 0.86, 1]).astype(np.uint8)))
+marked("floor_line", [(60, 14, 71, 90)])
+marked("floor_lineh", [(14, 60, 90, 71)])
+marked("floor_bay", [(0, 0, 7, T)])
+marked("floor_zebra", [(10, 0, 34, T), (76, 0, 100, T)])
+hedge = Image.new("RGBA", (T, T), (255, 255, 255, 255))
+d = ImageDraw.Draw(hedge)
+for _ in range(60):
+    x, y, r, c = random.randint(0, T), random.randint(0, T), random.randint(8, 20), random.randint(185, 250)
+    d.ellipse((x - r, y - r, x + r, y + r), fill=(c, c, c, 255))
+save("wall_hedge", hedge)
+
+
+def brick(d, k):
+    d.rectangle((0, 0, T * k, T * k), fill=(205, 205, 205, 255))
+    for r in range(4):
+        for c in range(-1, 3):
+            x, y = c * 66 + (33 if r % 2 else 0), r * 33
+            d.rectangle(((x + 2) * k, (y + 2) * k, (x + 64) * k, (y + 31) * k), fill=(236, 236, 236, 255) if (r + c) % 3 else (255, 255, 255, 255))
+save("wall_brick", canvas(T, T, brick, 2))
+save("tree", tile(183))
+save("tree_big", join([[181, 182], [208, 209]]))
+save("tree2", hue(tile(186), 225))
+save("tree2_big", hue(join([[184, 185], [211, 212]]), 225))
+save("column", tile(358))
+save("vent", tile(367))
+save("bench", trim(join([[467, 467]])).resize((T * 2 - 24, 62), Image.LANCZOS))
+hbed = join([[48], [102]])
+g = np.asarray(hbed).astype(float)
+grey = g[..., :3].mean(-1, keepdims=True)
+g[..., :3] = np.clip(grey * 0.55 + np.array([120, 160, 165]) * 0.75, 0, 255)
+save("ward_bed", Image.fromarray(g.astype(np.uint8)))
+
+
+def car(body, dark):
+    def f(d, k):
+        r = lambda x0, y0, x1, y1, q, c: d.rounded_rectangle((x0 * k, y0 * k, x1 * k, y1 * k), q * k, fill=c + (255,))
+        for x in (10, 106):
+            for y in (38, 190):
+                r(x, y, x + 16, y + 44, 5, (18, 14, 30))
+        r(14, 6, 118, 258, 30, dark)
+        r(18, 10, 114, 254, 27, body)
+        r(26, 74, 106, 116, 10, (40, 52, 92))
+        r(30, 78, 102, 108, 8, (120, 210, 255))
+        r(26, 196, 106, 226, 9, (40, 52, 92))
+        r(30, 112, 102, 200, 12, dark)
+        r(33, 115, 99, 197, 10, body)
+        r(24, 14, 46, 24, 4, (255, 244, 190))
+        r(86, 14, 108, 24, 4, (255, 244, 190))
+        r(24, 242, 46, 250, 4, (255, 50, 80))
+        r(86, 242, 108, 250, 4, (255, 50, 80))
+    return canvas(T, T * 2, f, 2)
+
+for i, (b, k) in enumerate([((255, 64, 150), (150, 20, 90)), ((40, 205, 235), (12, 110, 150)), ((255, 205, 60), (170, 115, 20)), ((240, 240, 255), (120, 120, 160))]):
+    im = car(b, k)
+    save(f"car_{i}", im)
+    save(f"carh_{i}", im.rotate(-90, expand=True))
+
+
+def container(body, dark):
+    def f(d, k):
+        d.rounded_rectangle((3 * k, 3 * k, 129 * k, 393 * k), 6 * k, fill=dark + (255,))
+        d.rectangle((9 * k, 9 * k, 123 * k, 387 * k), fill=body + (255,))
+        for y in range(18, 384, 18):
+            d.rectangle((14 * k, y * k, 118 * k, (y + 6) * k), fill=dark + (255,))
+    return canvas(T, T * 3, f, 2)
+
+for i, (b, k) in enumerate([((255, 92, 92), (165, 40, 60)), ((60, 150, 255), (24, 80, 170)), ((255, 170, 60), (180, 100, 24))]):
+    im = container(b, k)
+    save(f"box_{i}", im)
+    save(f"boxh_{i}", im.rotate(90, expand=True))
+
+
+def train(d, k):
+    r = lambda x0, y0, x1, y1, q, c: d.rounded_rectangle((x0 * k, y0 * k, x1 * k, y1 * k), q * k, fill=c + (255,))
+    r(8, 4, 256, 656, 26, (60, 66, 110))
+    r(14, 10, 250, 650, 22, (205, 214, 240))
+    r(14, 60, 40, 600, 4, (255, 60, 150))
+    r(224, 60, 250, 600, 4, (255, 60, 150))
+    for y in range(80, 600, 130):
+        r(70, y, 194, y + 80, 12, (150, 162, 205))
+        r(84, y + 14, 180, y + 66, 8, (110, 120, 170))
+    r(50, 18, 214, 44, 8, (110, 220, 255))
+    r(50, 616, 214, 642, 8, (110, 220, 255))
+save("train", canvas(T * 2, T * 5, train, 2))
+
+
+def cooler(d, k):
+    r = lambda x0, y0, x1, y1, q, c: d.rounded_rectangle((x0 * k, y0 * k, x1 * k, y1 * k), q * k, fill=c + (255,))
+    r(10, 10, 254, 254, 14, (70, 78, 120))
+    r(18, 18, 246, 246, 10, (190, 200, 228))
+    d.ellipse((44 * k, 44 * k, 220 * k, 220 * k), fill=(60, 66, 105, 255))
+    for i in range(6):
+        a = i * math.pi / 3
+        d.pieslice((56 * k, 56 * k, 208 * k, 208 * k), math.degrees(a), math.degrees(a) + 32, fill=(140, 152, 200, 255))
+    d.ellipse((114 * k, 114 * k, 150 * k, 150 * k), fill=(230, 236, 255, 255))
+save("cooler", canvas(T * 2, T * 2, cooler, 2))
+save("lamp", canvas(T, T, lambda d, k: (d.ellipse((42 * k, 42 * k, 90 * k, 90 * k), fill=(40, 34, 70, 255)),
+     d.ellipse((50 * k, 50 * k, 82 * k, 82 * k), fill=(255, 244, 200, 255)))))
+save("barrel", canvas(T, T, lambda d, k: (d.ellipse((20 * k, 20 * k, 112 * k, 112 * k), fill=(120, 16, 40, 255)),
+     d.ellipse((26 * k, 26 * k, 106 * k, 106 * k), fill=(255, 62, 70, 255)), d.ellipse((38 * k, 38 * k, 94 * k, 94 * k), outline=(150, 20, 45, 255), width=5 * k),
+     d.polygon([(66 * k, 46 * k), (88 * k, 84 * k), (44 * k, 84 * k)], fill=(255, 220, 60, 255)))))
+save("shield", canvas(30, 120, lambda d, k: (d.rounded_rectangle((2 * k, 2 * k, 28 * k, 118 * k), 12 * k, fill=(20, 8, 40, 255)),
+     d.rounded_rectangle((7 * k, 7 * k, 23 * k, 113 * k), 8 * k, fill=(120, 225, 255, 255)), d.rectangle((7 * k, 54 * k, 23 * k, 66 * k), fill=(255, 255, 255, 255)))))
+save("exit", canvas(264, 264, lambda d, k: (d.rounded_rectangle((8 * k, 8 * k, 256 * k, 256 * k), 26 * k, fill=(235, 235, 245, 255)),
+     d.rounded_rectangle((24 * k, 24 * k, 240 * k, 240 * k), 18 * k, fill=(150, 150, 175, 255)),
+     [d.polygon([(x * k, y * k) for x, y in [(132, o), (210, o + 66), (210, o + 96), (132, o + 34), (54, o + 96), (54, o + 66)]], fill=(255, 255, 255, 255)) for o in (50, 108)]), 2))
+
+
 def stairs(d, k):
     n = 8
     for i in range(n):
@@ -228,7 +351,8 @@ DARK = (20, 8, 40)
 hero = (255, 214, 40)
 save("hero", person(8, 3, (255, 255, 255), hero))
 save("hero_dead", person(8, 0, (90, 60, 20), hero))
-for name, row, col, cloth in [("bat_man", 8, 1, (250, 246, 255)), ("gun_man", 8, 2, (58, 60, 98)), ("shot_man", 5, 5, None)]:
+for name, row, col, cloth in [("bat_man", 8, 1, (250, 246, 255)), ("gun_man", 8, 2, (58, 60, 98)), ("shot_man", 5, 5, None),
+                             ("runner", 1, 1, None), ("guard", 7, 1, None), ("sniper", 6, 3, None)]:
     save(name, person(row, col, DARK, cloth))
     save(name + "_dead", person(row, 0, DARK, cloth))
 save("boss", person(3, 5, (255, 210, 70), (225, 24, 84)))
@@ -261,4 +385,9 @@ sign("sign_sale", "ПРОДАЖ", PINK)
 sign("sign_club", "КЛУБ", PINK, 92)
 sign("sign_disco", "ДИСКО", CYAN)
 sign("sign_vip", "VIP", GOLD)
+for name, text, color in [("bar", "БАР", PINK), ("taxi", "ТАКСІ", GOLD), ("coffee", "КАВА", CYAN), ("park", "ПАРК", LIME), ("cinema", "КІНО", PINK),
+                          ("parking", "ПАРКІНГ", CYAN), ("stop", "СТОП", PINK), ("hospital", "ЛІКАРНЯ", CYAN), ("pharmacy", "АПТЕКА", LIME),
+                          ("dock", "ДОК 7", GOLD), ("cargo", "ВАНТАЖ", CYAN), ("metro", "МЕТРО", PINK), ("track", "КОЛІЯ 2", GOLD),
+                          ("sky", "ВЕЖА", CYAN), ("night", "НІЧ", PINK)]:
+    sign("sign_" + name, text, color)
 print(len(saved), "спрайтів")

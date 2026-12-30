@@ -15,15 +15,36 @@ struct FloorPlan {
     let signs: [(art: String, color: Int)]
     let rugs: [Rug]
     let map: [String]
+    /// Покриття окремих клітинок (індекс у `rooms`), коли воно не залежить від кімнати.
+    var ground: [Int]? = nil
+    var wallArt = "pixel"
+    /// Вода або прірва в клітинках ~; порожньо означає прірву.
+    var gapArt = ""
+    var neonPower = 1.0
+    var outdoor = false
+    var rain = false
+    var boss: BossTraits? = nil
+}
+
+enum BossMove { case volley, charge, ring, summon }
+
+struct BossTraits {
+    let name: String
+    let health: Int
+    /// Прийоми по черзі, потім усе спочатку.
+    let moves: [BossMove]
+    let speed: Double
 }
 
 /*
- # стіна   + двері   = скло   . підлога   * танцпол   S сходи   1-3 вивіска
- @ герой   b бита    p пістолет   s дробовик   X бос
+ # стіна   + двері   = скло   . підлога   * танцпол   S вихід   1-3 вивіска   ~ вода чи прірва
+ @ герой   b бита    p пістолет   s дробовик   r бігун   g щит   k снайпер   X бос
  B ліжко   E F I дивани   a крісло   T стіл   D робочий стіл   K кухня   U бар
  Q акваріум   M телевізор   o вазон   C ящик   h стілець   V колонка   R сервер
+ H лікарняне ліжко   c d авто   t Y дерева   n лавка   l ліхтар   m бочка (вибухає)
+ W Z контейнери   O колона   J вагон   v A вентиляція
 */
-let floorPlans = [
+let handmade = [
     FloorPlan(
         name: "КВАРТИРИ", wall: 0x32104F, neon: 0xFF3FB4, hue: 0.90,
         rooms: [RoomStyle(color: 0xFF5FB2, floor: "floor_wood"), RoomStyle(color: 0x22CFC4, floor: "floor_carpet"),
@@ -132,7 +153,7 @@ let floorPlans = [
             "#......................#",
             "#o.........@..........o#",
             "########################"
-        ])
+        ], boss: Place.club.boss)
 ]
 
 /// Опис меблів: низькі не заступають огляд, крихкі ламаються ривком.
@@ -142,6 +163,10 @@ struct PropKind {
     let inset: Double
     var tall = false
     var fragile = false
+    /// Скільки розфарбувань має картинка.
+    var variants = 0
+    var explosive = false
+    var glows = false
 
     static let all: [Character: PropKind] = [
         "B": PropKind(art: "bed", cols: 1, rows: 2, inset: 3),
@@ -159,8 +184,25 @@ struct PropKind {
         "C": PropKind(art: "crate", cols: 1, rows: 1, inset: 4, tall: true),
         "h": PropKind(art: "chair", cols: 1, rows: 1, inset: 8, fragile: true),
         "V": PropKind(art: "speaker", cols: 1, rows: 1, inset: 2, tall: true),
-        "R": PropKind(art: "rack", cols: 1, rows: 1, inset: 2, tall: true)
+        "R": PropKind(art: "rack", cols: 1, rows: 1, inset: 2, tall: true),
+        "H": PropKind(art: "ward_bed", cols: 1, rows: 2, inset: 3),
+        "c": PropKind(art: "car", cols: 1, rows: 2, inset: 5, variants: 4),
+        "d": PropKind(art: "carh", cols: 2, rows: 1, inset: 5, variants: 4),
+        "t": PropKind(art: "tree", cols: 1, rows: 1, inset: 5, tall: true),
+        "Y": PropKind(art: "tree_big", cols: 2, rows: 2, inset: 5, tall: true),
+        "n": PropKind(art: "bench", cols: 2, rows: 1, inset: 13),
+        "l": PropKind(art: "lamp", cols: 1, rows: 1, inset: 14, glows: true),
+        "m": PropKind(art: "barrel", cols: 1, rows: 1, inset: 7, fragile: true, explosive: true),
+        "W": PropKind(art: "box", cols: 1, rows: 3, inset: 2, tall: true, variants: 3),
+        "Z": PropKind(art: "boxh", cols: 3, rows: 1, inset: 2, tall: true, variants: 3),
+        "O": PropKind(art: "column", cols: 1, rows: 1, inset: 5, tall: true),
+        "J": PropKind(art: "train", cols: 2, rows: 5, inset: 3, tall: true),
+        "v": PropKind(art: "vent", cols: 1, rows: 1, inset: 5),
+        "A": PropKind(art: "cooler", cols: 2, rows: 2, inset: 4, tall: true)
     ]
+
+    /// Менші предмети мають вужче тіло й по горизонталі.
+    var side: Double { cols == 1 && rows == 1 ? inset : min(inset, 5) }
 }
 
 /// Перешкода з прямокутним тілом: двері, скло або меблі.
@@ -204,6 +246,7 @@ final class Map {
     let cols: Int, rows: Int
     let size: Vec
     private(set) var walls: [Bool]
+    private(set) var gaps: [Bool]
     private(set) var dance: [Bool]
     private(set) var roomOf: [Int]
     private(set) var roomCells: [[Int]] = []
@@ -222,6 +265,7 @@ final class Map {
         size = Vec(Double(cols), Double(rows)) * Config.tile
         let count = rows * cols
         walls = Array(repeating: false, count: count)
+        gaps = walls
         dance = walls
         roomOf = Array(repeating: -1, count: count)
         thingAt = Array(repeating: nil, count: count)
@@ -229,12 +273,13 @@ final class Map {
         func at(_ c: Int, _ r: Int) -> Character {
             r >= 0 && r < rows && c >= 0 && c < cols ? grid[r][c] : "#"
         }
-        func solid(_ ch: Character) -> Bool { "#123+=".contains(ch) }
+        func solid(_ ch: Character) -> Bool { "#123+=~".contains(ch) }
         for r in 0..<rows {
             for c in 0..<cols {
                 let i = r * cols + c, ch = grid[r][c], p = center(i)
                 switch ch {
                 case "#": walls[i] = true
+                case "~": gaps[i] = true
                 case "1", "2", "3":
                     walls[i] = true
                     signs.append((Int(String(ch))! - 1, p))
@@ -254,7 +299,7 @@ final class Map {
                     let mid = p + Vec(w - 1, 1 - h) * (Config.tile / 2)
                     var cells: [Int] = []
                     for y in 0..<kind.rows { for x in 0..<kind.cols { cells.append((r + y) * cols + c + x) } }
-                    let half = Vec(w * Config.tile / 2 - min(kind.inset, 5), h * Config.tile / 2 - kind.inset)
+                    let half = Vec(w * Config.tile / 2 - kind.side, h * Config.tile / 2 - kind.inset)
                     add(Thing(kind: .prop(kind), center: mid, half: half), cells)
                 }
             }
@@ -274,7 +319,7 @@ final class Map {
         }
         for i in 0..<count {
             let ch = grid[i / cols][i % cols]
-            if "bpsX".contains(ch) { spawns.append(Spawn(mark: ch, pos: center(i), room: roomOf[i])) }
+            if "bpsrgkX".contains(ch) { spawns.append(Spawn(mark: ch, pos: center(i), room: roomOf[i])) }
         }
     }
 
@@ -294,6 +339,14 @@ final class Map {
     }
 
     func isWall(_ i: Int) -> Bool { i < 0 || i >= walls.count || walls[i] }
+
+    /// Покриття клітинки: власне або за номером кімнати.
+    func style(_ i: Int) -> RoomStyle {
+        if let own = plan.ground?[i], own >= 0 { return plan.rooms[own % plan.rooms.count] }
+        var room = roomOf[i]
+        if room < 0 { room = [i + cols, i - cols, i - 1, i + 1].first { !isWall($0) && roomOf[$0] >= 0 }.map { roomOf[$0] } ?? 0 }
+        return plan.rooms[room % plan.rooms.count]
+    }
 
     // MARK: Геометрія
 
@@ -321,7 +374,7 @@ final class Map {
         for y in max(0, row - 1)...min(rows - 1, row + 1) {
             for x in max(0, c - 1)...min(cols - 1, c + 1) {
                 let k = y * cols + x
-                if walls[k] {
+                if walls[k] || gaps[k] {
                     test(center(k), Vec(repeating: Config.tile / 2), nil)
                 } else if let t = thingAt[k], t.state == .whole, counts(t) {
                     test(t.center, t.half, t)
@@ -368,7 +421,7 @@ final class Map {
     }
 
     func isOpen(_ i: Int) -> Bool {
-        guard !isWall(i) else { return false }
+        guard !isWall(i), !gaps[i] else { return false }
         guard let t = thingAt[i] else { return true }
         return t.isDoor || t.state == .broken
     }

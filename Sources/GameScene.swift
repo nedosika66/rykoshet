@@ -26,14 +26,16 @@ final class GameScene: SKScene {
     private var panel: Panel?
     private var building = SKNode()
     private var actors = SKNode()
-    private var builtFloor = -1
+    private var session = Session.campaign(1)
+    private var lastDepth = 0
+    private var runGoesOn = true
+    private let rain = SKEmitterNode()
     private var phase = Phase.playing
     private var phaseTime = 0.0
     private var last = 0.0
     private var clock = 0.0
     private var realClock = 0.0
-    private var runTime = 0.0
-    private var deaths = 0
+    private var levelTime = 0.0
     private var timeScale = 1.0
     private var slowLeft = Config.slowDuration
     private var pan = 0.0
@@ -102,6 +104,20 @@ final class GameScene: SKScene {
         addChild(slowBar)
         marker.isHidden = true
         addChild(marker)
+        rain.particleTexture = Look.texture("bullet")
+        rain.particleSize = CGSize(width: 26, height: 1.6)
+        rain.particleColor = Config.cyan
+        rain.particleColorBlendFactor = 1
+        rain.particleAlpha = 0.35
+        rain.particleBirthRate = 130
+        rain.particleLifetime = 0.55
+        rain.particleSpeed = 900
+        rain.emissionAngle = -1.9
+        rain.particleRotation = -1.9
+        rain.particlePositionRange = CGVector(dx: 900, dy: 700)
+        rain.zPosition = 60
+        rain.isHidden = true
+        eye.addChild(rain)
         for x in [-6.0, 6.0] {
             let bar = SKSpriteNode(color: .white, size: CGSize(width: 6, height: 22))
             let shade = SKSpriteNode(color: Config.ink, size: bar.size)
@@ -161,35 +177,51 @@ final class GameScene: SKScene {
     }
 
     private func openMenu() {
-        world.newRun()
-        openFloor(title: false, menu: true)
+        session = .campaign(min(Save.shared.current, Campaign.count))
+        openLevel(title: false, menu: true)
         phase = .menu
         hud.isHidden = true
         showMenu()
     }
 
     private func showMenu() {
-        show(Panel.menu(size, play: { [weak self] in self?.startRun() },
-                   settings: { [weak self] in self?.showSettings(false) { self?.showMenu() } }))
+        show(Panel.menu(size, play: { [weak self] in
+            self?.start(.campaign(min(Save.shared.current, Campaign.count)))
+        }, levels: { [weak self] in
+            self?.showLevels((min(Save.shared.current, Campaign.count) - 1) / Campaign.chapterSize)
+        }, endless: { [weak self] in
+            if let run = Save.shared.run { self?.showEndless(run) } else { self?.start(Session.newRun()) }
+        }, settings: { [weak self] in
+            self?.showSettings(false) { self?.showMenu() }
+        }))
+    }
+
+    private func showLevels(_ page: Int) {
+        show(Panel.levels(size, page: page, turn: { [weak self] in self?.showLevels($0) }, pick: { [weak self] level in
+            Save.shared.current = level
+            self?.start(.campaign(level))
+        }, back: { [weak self] in self?.showMenu() }))
+    }
+
+    private func showEndless(_ run: Save.Run) {
+        show(Panel.endless(size, run: run, resume: { [weak self] in self?.start(.endless) },
+                           fresh: { [weak self] in self?.start(Session.newRun()) }, back: { [weak self] in self?.showMenu() }))
     }
 
     private func showSettings(_ asking: Bool, back: @escaping () -> Void) {
         show(Panel.settings(size, asking: asking, reload: { [weak self] in self?.showSettings($0, back: back) }, back: back))
     }
 
-    private func startRun() {
+    private func start(_ next: Session) {
         cover { [weak self] in
-            guard let self else { return }
-            self.show(nil)
-            self.runTime = 0
-            self.deaths = 0
-            self.world.newRun()
-            self.openFloor(title: true)
+            self?.show(nil)
+            self?.session = next
+            self?.openLevel(title: true)
         }
     }
 
     private func pause() {
-        guard phase == .playing, !(world.isLastFloor && world.isCleared) else { return }
+        guard phase == .playing, !(world.map.stairs == nil && world.isCleared) else { return }
         phase = .paused
         touch = nil
         shooters = []
@@ -199,56 +231,76 @@ final class GameScene: SKScene {
     }
 
     private func showPause() {
+        // У нескінченному режимі рестарт був би безкоштовним життям.
+        var restart: (() -> Void)?
+        if case .campaign = session {
+            restart = { [weak self] in
+                self?.show(nil)
+                Sound.shared.duck(false)
+                self?.respawn()
+            }
+        }
         show(Panel.pause(size, resume: { [weak self] in
             self?.show(nil)
             self?.phase = .playing
             Sound.shared.duck(false)
-        }, restart: { [weak self] in
-            self?.show(nil)
-            Sound.shared.duck(false)
-            self?.respawn()
-        }, settings: { [weak self] in
+        }, restart: restart, settings: { [weak self] in
             self?.showSettings(false) { self?.showPause() }
         }, quit: { [weak self] in
             Sound.shared.duck(false)
-            self?.cover(then: .menu) { self?.openMenu() }
+            self?.quit()
         }))
     }
 
-    private func showUpgrades() {
-        phase = .choosing
+    private func finishLevel() {
+        guard phase == .playing else { return }
         touch = nil
-        show(Panel.upgrades(size, world.offer()) { [weak self] u in
+        session.win(levelTime)
+        if session.isFinal {
+            phase = .won
+            show(Panel.result(size, ["МІСТО", "ЗАЧИЩЕНО"], ["УСІ \(Campaign.count) РІВНІВ ПРОЙДЕНО", "КОМБО ×\(Settings.bestCombo)"],
+                              again: nil, menu: { [weak self] in self?.quit() }))
+            return
+        }
+        phase = .choosing
+        var note: String?
+        if case .campaign = session, session.isBoss { note = "ЦЕ ЗАЛИШИТЬСЯ НАЗАВЖДИ, РЕШТА РОЗДІЛУ ЗГОРИТЬ" }
+        if case .endless = session, session.isBoss { note = "І +1 ЖИТТЯ" }
+        show(Panel.upgrades(size, session.offer(), note: note) { [weak self] u in
+            guard let self else { return }
             Sound.shared.play(.upgrade)
-            self?.world.add(u)
-            self?.cover {
-                self?.show(nil)
-                self?.world.nextFloor()
-                self?.openFloor(title: true)
-            }
+            // Зберігаємо одразу: вихід із гри на цьому місці нічого не губить.
+            self.start(self.session.advance(with: u))
         })
     }
 
-    private func showVictory() {
-        guard phase == .playing else { return }
+    private func showRunOver() {
         phase = .won
         touch = nil
-        let record = Settings.bestTime == 0 || runTime < Settings.bestTime
-        if record { Settings.bestTime = runTime }
-        show(Panel.victory(size, time: runTime, record: record, combo: world.bestCombo, deaths: deaths,
-                      again: { [weak self] in self?.startRun() },
-                      menu: { [weak self] in self?.cover(then: .menu) { self?.openMenu() } }))
+        show(Panel.result(size, ["ЗАБІГ", "ЗАКІНЧЕНО"], ["ДІЙШОВ ДО ПОВЕРХУ \(lastDepth)", "РЕКОРД: \(Save.shared.bestDepth)", "КОМБО ×\(world.bestCombo)"],
+                          again: ("НОВИЙ ЗАБІГ", { [weak self] in self?.start(Session.newRun()) }), menu: { [weak self] in self?.quit() }))
+    }
+
+    private func quit() {
+        cover(then: .menu) { [weak self] in self?.openMenu() }
     }
 
     // MARK: Поверхи
 
-    private func openFloor(title: Bool, menu: Bool = false) {
-        if builtFloor != world.floor {
-            building.removeFromParent()
-            (building, danceTiles) = Look.building(world.map)
-            addChild(building)
-            builtFloor = world.floor
-        }
+    /// Завантажує рівень поточної сесії та будує для нього сцену.
+    private func openLevel(title: Bool, menu: Bool = false) {
+        world.open(session.plan, upgrades: session.upgrades, threat: session.threat)
+        building.removeFromParent()
+        (building, danceTiles) = Look.building(world.map)
+        addChild(building)
+        rain.isHidden = !world.map.plan.rain
+        levelTime = 0
+        Sound.shared.music(menu ? "menu" : session.place.music)
+        setStage(title: title)
+    }
+
+    /// Розставляє все рухоме; після смерті викликається без перебудови стін.
+    private func setStage(title: Bool) {
         actors.removeFromParent()
         actors = SKNode()
         addChild(actors)
@@ -263,7 +315,7 @@ final class GameScene: SKScene {
 
         stairs = nil
         if let s = world.map.stairs {
-            let node = Look.sprite("stairs", z: Look.Z.rug, tint: UIColor(hex: 0x5A4E86))
+            let node = Look.sprite(world.map.plan.outdoor ? "exit" : "stairs", z: Look.Z.rug, tint: UIColor(hex: 0x5A4E86))
             node.position = s.center.cg
             actors.addChild(node)
             stairs = node
@@ -274,9 +326,7 @@ final class GameScene: SKScene {
             actors.addChild(node)
         }
         for e in world.enemies {
-            let node = PersonNode(e.kind)
-            people[ObjectIdentifier(e)] = node
-            actors.addChild(node)
+            addPerson(e)
         }
         hero = PersonNode(nil)
         let halo = Look.sprite("soft", z: Look.Z.bodyShade - 0.5, tint: Config.gold, alpha: 0.5, glow: true)
@@ -297,8 +347,13 @@ final class GameScene: SKScene {
         layoutCharges()
         refreshHud()
         phase = .playing
-        Sound.shared.music(menu ? "menu" : "floor\(world.floor + 1)")
         if title { showTitle() }
+    }
+
+    private func addPerson(_ e: Enemy) {
+        let node = PersonNode(e.kind, health: e.health)
+        people[ObjectIdentifier(e)] = node
+        actors.addChild(node)
     }
 
     private func layoutCharges() {
@@ -316,13 +371,20 @@ final class GameScene: SKScene {
 
     private func showTitle() {
         let box = SKNode()
-        let small = Look.text("ПОВЕРХ \(world.floor + 1)", 20, .white)
+        let small = Look.text(session.title, 20, .white)
         small.position.y = 38
         let big = Look.text(world.map.plan.name, 44, UIColor(hex: world.map.plan.neon))
         fit(big, Double(size.width) - 40)
         box.addChild(small)
         box.addChild(big)
-        if world.floor == Config.firstFloor {
+        if session.isBoss {
+            let who = Look.text("БОС: \(session.place.boss.name)", 22, Config.gold)
+            fit(who, Double(size.width) - 40)
+            who.position.y = -42
+            box.addChild(who)
+        }
+        let lesson = world.upgrades.isEmpty && !session.isBoss
+        if lesson {
             let how = Look.text("ТЯГНИ: РИВОК    ТАП: ПОСТРІЛ", 14, Config.gold)
             fit(how, Double(size.width) - 40)
             how.position.y = -40
@@ -333,7 +395,7 @@ final class GameScene: SKScene {
         box.setScale(1.5)
         box.alpha = 0
         let come = SKAction.group([.scale(to: 1, duration: 0.18), .fadeIn(withDuration: 0.12)])
-        box.run(.sequence([come, .wait(forDuration: world.floor == Config.firstFloor ? 2.4 : 1.3), .fadeOut(withDuration: 0.3), .removeFromParent()]))
+        box.run(.sequence([come, .wait(forDuration: lesson ? 2.4 : 1.4), .fadeOut(withDuration: 0.3), .removeFromParent()]))
     }
 
     private func fit(_ l: SKLabelNode, _ width: Double) {
@@ -353,7 +415,7 @@ final class GameScene: SKScene {
     }
 
     private func refreshHud() {
-        floorLabel.write("ПОВЕРХ \(world.floor + 1)", 17, .white)
+        floorLabel.write(session.title, 17, .white)
         for (i, r) in rounds.enumerated() { r.alpha = i < world.ammo ? 1 : 0.22 }
     }
 
@@ -378,7 +440,7 @@ final class GameScene: SKScene {
                 touch = t
                 panel.press(t.location(in: eye), delay: phase == .choosing ? 0.4 : 0.15)
             } else if phase == .dead {
-                if phaseTime > 0.2 { respawn() }
+                if phaseTime > 0.2 { revive() }
             } else if phase == .playing {
                 let p = t.location(in: hud)
                 if hypot(p.x - pauseButton.position.x, p.y - pauseButton.position.y) < 32 {
@@ -440,9 +502,13 @@ final class GameScene: SKScene {
         world.launch(direction, power: power)
     }
 
+    private func revive() {
+        if runGoesOn { respawn() } else { showRunOver() }
+    }
+
     private func respawn() {
-        world.restartFloor()
-        openFloor(title: false)
+        world.restart()
+        setStage(title: false)
     }
 
     private func buzz(_ tap: UIImpactFeedbackGenerator) {
@@ -494,6 +560,14 @@ final class GameScene: SKScene {
             if e.kind == .boss { Sound.shared.music("boss") }
         case let .stunned(e):
             addRing(e.pos, 30, Config.gold)
+        case let .spawned(e):
+            addPerson(e)
+            addRing(e.pos, 40, Config.pink)
+        case let .blocked(p, n):
+            Sound.shared.play(.bounce)
+            buzz(lightTap)
+            shake = max(shake, 3)
+            addSparks(p, n, 8, Config.cyan)
         case let .bossHit(p):
             Sound.shared.play(.bossHit)
             buzz(heavyTap)
@@ -523,7 +597,8 @@ final class GameScene: SKScene {
             shake = Config.shakeDeath
             phase = .dead
             phaseTime = 0
-            deaths += 1
+            lastDepth = Save.shared.run?.depth ?? 0
+            runGoesOn = session.die()
             Sound.shared.play(.death)
             hero.isHidden = true
             bleed(world.pos, dir, 18)
@@ -532,7 +607,7 @@ final class GameScene: SKScene {
         case .cleared:
             floorCleared()
         case .exit:
-            showUpgrades()
+            finishLevel()
         }
     }
 
@@ -545,14 +620,7 @@ final class GameScene: SKScene {
         people.removeValue(forKey: ObjectIdentifier(e))?.removeFromParent()
         bleed(e.pos, dir, boss ? 26 : 14)
         addDecal("pool", e.pos + dir * 14, tint: Config.blood, scale: boss ? 1.6 : Double.random(in: 0.8...1.1), z: 0.1)
-        let art: String
-        switch e.kind {
-        case .bat: art = "bat_man_dead"
-        case .pistol: art = "gun_man_dead"
-        case .shotgun: art = "shot_man_dead"
-        case .boss: art = "boss_dead"
-        }
-        addDecal(art, e.pos + dir * 18, angle: dir.angle + .pi + Double.random(in: -0.5...0.5), scale: boss ? 1.6 : 1.12, z: 0.6)
+        addDecal(e.kind.art + "_dead", e.pos + dir * 18, angle: dir.angle + .pi + Double.random(in: -0.5...0.5), scale: boss ? 1.6 : 1.12, z: 0.6)
         if e.kind == .bat { addDebris("bat", e.pos, dir * 160, 1) }
         addGlow(e.pos, 120, Config.pink, 0.12, 0.7)
         if combo > 1 {
@@ -572,18 +640,18 @@ final class GameScene: SKScene {
 
     private func floorCleared() {
         Sound.shared.play(.clear)
-        if world.isLastFloor {
-            run(.sequence([.wait(forDuration: 1.3), .run { [weak self] in self?.showVictory() }]))
+        guard let stairs, let s = world.map.stairs else {
+            // Після боса виходу шукати не треба.
+            run(.sequence([.wait(forDuration: 1.3), .run { [weak self] in self?.finishLevel() }]))
             return
         }
-        guard let stairs, let s = world.map.stairs else { return }
         stairs.color = .white
         let glow = Look.sprite("soft", z: Look.Z.light, tint: Config.cyan, alpha: 0.9, glow: true)
         glow.size = CGSize(width: 260, height: 260)
         glow.position = s.center.cg
         actors.addChild(glow)
         glow.run(.repeatForever(.sequence([.fadeAlpha(to: 0.4, duration: 0.5), .fadeAlpha(to: 0.95, duration: 0.5)])))
-        let l = Look.text("СХОДИ ВІДКРИТО", 24, Config.cyan)
+        let l = Look.text(world.map.plan.outdoor ? "ВИХІД ВІДКРИТО" : "СХОДИ ВІДКРИТО", 24, Config.cyan)
         fit(l, Double(size.width) - 60)
         l.position.y = Double(size.height) * 0.22
         hud.addChild(l)
@@ -613,6 +681,10 @@ final class GameScene: SKScene {
         }
         addRing(t.center, t.isDoor ? 60 : 36, .white)
         if t.isGlass { addSparks(t.center, dir, 8, Config.cyan) }
+        if t.prop?.explosive == true {
+            addGlow(t.center, 360, Config.gold, 0.25, 1)
+            shake = max(shake, 12)
+        }
         if t.prop?.art == "plant" { addDecal("plant", t.center + dir * 16, angle: Double.random(in: 0...6), scale: 0.8, z: 0.3) }
     }
 
@@ -623,7 +695,7 @@ final class GameScene: SKScene {
         last = now
         phaseTime += dt
         realClock += dt
-        if phase == .playing { runTime += dt }
+        if phase == .playing { levelTime += dt }
 
         if let b = buffered {
             if phase == .playing && world.state == .idle {
@@ -644,7 +716,7 @@ final class GameScene: SKScene {
         var part = 1.0
         if phase == .playing || phase == .dead { part = world.advance(gameDt) }
         if frozen { world.tickHitStop(dt) }
-        if phase == .dead && phaseTime > Config.restartDelay { respawn() }
+        if phase == .dead && phaseTime > Config.restartDelay { revive() }
 
         draw(part, dt, gameDt)
         updateBits(gameDt)

@@ -1,7 +1,7 @@
 import AVFoundation
 import UIKit
 
-/// Налаштування та рекорди гравця.
+/// Налаштування гравця. Прогрес живе окремо, у Save.
 enum Settings {
     private static let store = UserDefaults.standard
 
@@ -24,18 +24,9 @@ enum Settings {
         get { flag("shaking") }
         set { store.set(newValue, forKey: "shaking") }
     }
-    /// Найшвидше проходження в секундах, 0, якщо його ще не було.
-    static var bestTime: Double {
-        get { number("bestTime", 0) }
-        set { store.set(newValue, forKey: "bestTime") }
-    }
     static var bestCombo: Int {
         get { store.integer(forKey: "bestCombo") }
         set { store.set(newValue, forKey: "bestCombo") }
-    }
-    static func resetRecords() {
-        store.removeObject(forKey: "bestTime")
-        store.removeObject(forKey: "bestCombo")
     }
 }
 
