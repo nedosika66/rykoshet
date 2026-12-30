@@ -38,21 +38,30 @@ enum Look {
         return s
     }
 
-    /// Жирний широкий напис із тінню.
-    static func text(_ string: String, _ size: Double, _ color: UIColor) -> SKLabelNode {
-        let l = SKLabelNode()
-        l.verticalAlignmentMode = .center
-        write(l, string, size, color)
+    static func text(_ string: String, _ size: Double, _ color: UIColor) -> Caption {
+        let l = Caption()
+        l.write(string, size, color)
         return l
     }
 
-    static func write(_ l: SKLabelNode, _ string: String, _ size: Double, _ color: UIColor) {
-        l.attributedText = NSAttributedString(string: string, attributes: [
-            .font: UIFont.systemFont(ofSize: size, weight: .black, width: .expanded),
-            .foregroundColor: color,
-            .strokeColor: Config.ink,
-            .strokeWidth: -7
-        ])
+    /// Готує картинки екранів заздалегідь, щоб гра не смикалась посеред бою.
+    static func warmUp() {
+        atlas.preload {}
+        for u in Upgrade.allCases { _ = symbol(u.symbol, 34, .white) }
+    }
+
+    static func plate(_ size: CGSize, _ color: UIColor) -> SKSpriteNode {
+        let area = CGRect(x: 0, y: 0, width: size.width + 40, height: size.height + 40)
+        let image = UIGraphicsImageRenderer(size: area.size).image { c in
+            let path = UIBezierPath(roundedRect: area.insetBy(dx: 20, dy: 20), cornerRadius: 18)
+            path.lineWidth = 4
+            c.cgContext.setShadow(offset: .zero, blur: 16, color: color.cgColor)
+            Config.ink.setFill()
+            path.fill()
+            color.setStroke()
+            path.stroke()
+        }
+        return SKSpriteNode(texture: SKTexture(image: image))
     }
 
     static func symbol(_ name: String, _ size: Double, _ color: UIColor) -> SKSpriteNode {
@@ -189,6 +198,31 @@ enum Look {
     }
 }
 
+/// Жирний широкий напис із суцільною темною тінню.
+final class Caption: SKLabelNode {
+    private var shade: SKLabelNode?
+
+    override var horizontalAlignmentMode: SKLabelHorizontalAlignmentMode {
+        didSet { shade?.horizontalAlignmentMode = horizontalAlignmentMode }
+    }
+
+    func write(_ string: String, _ size: Double, _ color: UIColor) {
+        let font = UIFont.systemFont(ofSize: size, weight: .black, width: .expanded)
+        let back = shade ?? SKLabelNode()
+        if shade == nil {
+            shade = back
+            back.zPosition = -0.5
+            addChild(back)
+        }
+        back.position = CGPoint(x: max(1.5, size * 0.07), y: -max(1.5, size * 0.07))
+        back.horizontalAlignmentMode = horizontalAlignmentMode
+        back.verticalAlignmentMode = .center
+        verticalAlignmentMode = .center
+        attributedText = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: color])
+        back.attributedText = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: Config.ink])
+    }
+}
+
 /// Людина згори: тіло погойдується від кроків, тінь лежить під ним.
 final class PersonNode: SKNode {
     private let body: SKSpriteNode
@@ -211,7 +245,7 @@ final class PersonNode: SKNode {
         case .shotgun: art = "shot_man"
         case .boss: art = "boss"
         }
-        big = kind == .boss ? 1.55 : 1
+        big = kind == .boss ? 1.6 : 1.12
         body = Look.sprite(art, z: kind == nil ? Look.Z.hero : Look.Z.enemy)
         shade = Look.sprite("soft", z: Look.Z.bodyShade, tint: .black, alpha: 0.8)
         shade.size = CGSize(width: 58 * big, height: 58 * big)
@@ -258,8 +292,8 @@ final class PersonNode: SKNode {
     func poseHero(_ p: Vec, facing: Double, rush: Double, squash: Double, time: Double) {
         position = p.cg
         body.zRotation = facing + sin(time * 34) * 0.10 * rush
-        body.xScale = (1 + Config.stretch * rush) * (1 - 0.35 * squash)
-        body.yScale = (1 - Config.stretch * 0.5 * rush) * (1 + 0.3 * squash) + sin(time * 4) * 0.02
+        body.xScale = big * (1 + Config.stretch * rush) * (1 - 0.35 * squash)
+        body.yScale = big * (1 - Config.stretch * 0.5 * rush) * (1 + 0.3 * squash) + sin(time * 4) * 0.02
     }
 
     func alert() {

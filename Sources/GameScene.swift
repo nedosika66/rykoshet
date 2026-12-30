@@ -65,8 +65,8 @@ final class GameScene: SKScene {
     private var pressed: Int?
 
     private var rounds: [SKSpriteNode] = []
-    private let floorLabel = SKLabelNode()
-    private let comboLabel = SKLabelNode()
+    private let floorLabel = Caption()
+    private let comboLabel = Caption()
     private let arrow = Look.sprite("chevron", z: 5, tint: Config.cyan)
     private let slowBar = SKSpriteNode(color: Config.cyan, size: CGSize(width: 46, height: 4))
     private let curtain = SKSpriteNode(color: Config.ink, size: .zero)
@@ -78,6 +78,7 @@ final class GameScene: SKScene {
 
     override func didMove(to view: SKView) {
         guard eye.parent == nil else { return }
+        Look.warmUp()
         addChild(eye)
         camera = eye
         eye.setScale(Config.zoom)
@@ -93,9 +94,7 @@ final class GameScene: SKScene {
         eye.addChild(hud)
         eye.addChild(overlay)
         eye.addChild(curtain)
-        floorLabel.verticalAlignmentMode = .center
         floorLabel.horizontalAlignmentMode = .left
-        comboLabel.verticalAlignmentMode = .center
         comboLabel.horizontalAlignmentMode = .right
         arrow.isHidden = true
         slowBar.zPosition = Look.Z.aim
@@ -228,7 +227,7 @@ final class GameScene: SKScene {
     }
 
     private func refreshHud() {
-        Look.write(floorLabel, "ПОВЕРХ \(world.floor + 1)", 17, .white)
+        floorLabel.write("ПОВЕРХ \(world.floor + 1)", 17, .white)
         for (i, r) in rounds.enumerated() { r.alpha = i < world.ammo ? 1 : 0.22 }
     }
 
@@ -250,11 +249,7 @@ final class GameScene: SKScene {
             let node = SKNode()
             node.position = CGPoint(x: 0, y: 112 - Double(i) * 122)
             node.zPosition = 1
-            let plate = SKShapeNode(rectOf: CGSize(width: w, height: h), cornerRadius: 18)
-            plate.fillColor = Config.ink
-            plate.strokeColor = color
-            plate.lineWidth = 4
-            plate.glowWidth = 3
+            let plate = Look.plate(CGSize(width: w, height: h), color)
             let icon = Look.symbol(u.symbol, 34, .white)
             icon.color = color
             icon.colorBlendFactor = 1
@@ -468,7 +463,7 @@ final class GameScene: SKScene {
             hero.isHidden = true
             bleed(world.pos, dir, 18)
             addDecal("pool", world.pos + dir * 8, tint: Config.blood, z: 0.1)
-            addDecal("hero_dead", world.pos + dir * 12, angle: dir.angle + .pi, z: 0.6)
+            addDecal("hero_dead", world.pos + dir * 12, angle: dir.angle + .pi, scale: 1.12, z: 0.6)
         case .cleared:
             floorCleared()
         case .exit:
@@ -490,11 +485,11 @@ final class GameScene: SKScene {
         case .shotgun: art = "shot_man_dead"
         case .boss: art = "boss_dead"
         }
-        addDecal(art, e.pos + dir * 18, angle: dir.angle + .pi + Double.random(in: -0.5...0.5), scale: boss ? 1.55 : 1, z: 0.6)
+        addDecal(art, e.pos + dir * 18, angle: dir.angle + .pi + Double.random(in: -0.5...0.5), scale: boss ? 1.6 : 1.12, z: 0.6)
         if e.kind == .bat { addDebris("bat", e.pos, dir * 160, 1) }
         addGlow(e.pos, 120, Config.pink, 0.12, 0.7)
         if combo > 1 {
-            Look.write(comboLabel, "×\(combo)", 46, Config.gold)
+            comboLabel.write("×\(combo)", 46, Config.gold)
             comboLabel.removeAllActions()
             comboLabel.setScale(1.7)
             comboLabel.run(.scale(to: 1, duration: 0.16))
