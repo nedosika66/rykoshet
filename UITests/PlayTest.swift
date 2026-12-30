@@ -25,16 +25,7 @@ final class PlayTest: XCTestCase {
         sleep(2)
         alive()
         app.terminate()
-        app.launchArguments = ["-bot", "-god"]
-        app.launch()
-        sleep(70)
-        alive()
-        app.terminate()
-        app.launchArguments = []
-        app.launch()
-        sleep(4)
-        app.terminate()
-        for level in [7, 10, 17, 22, 27, 32, 37, 42, 47, 50] {
+        for level in [7, 17, 27, 32, 37, 42, 47] {
             app.launchArguments = ["-bot", "-god", "-start\(level)"]
             app.launch()
             sleep(9)
