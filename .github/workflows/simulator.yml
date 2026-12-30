@@ -1,0 +1,40 @@
+name: Simulator
+on:
+  push:
+    branches: [simulator]
+permissions:
+  contents: read
+jobs:
+  play:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift scripts/icon.swift Assets/Assets.xcassets
+      - run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen
+      - name: Play
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k in sorted(d) if 'iOS' in k for x in d[k] if x['name'].startswith('iPhone')]
+          p=[x for x in c if 'Pro' in x['name'] and 'Max' not in x['name']] or c
+          print(p[-1]['udid'])")
+          xcrun simctl boot $id; xcrun simctl bootstatus $id
+          xcodebuild build-for-testing -project Rykoshet.xcodeproj -scheme Play -destination "id=$id" -derivedDataPath build
+          mkdir shots; touch /tmp/bot.log
+          ( while true; do xcrun simctl io $id screenshot --type=png shots/$(date +%s)-$RANDOM.png >/dev/null 2>&1; sleep 0.2; done ) &
+          loop=$!
+          code=0
+          xcodebuild test-without-building -project Rykoshet.xcodeproj -scheme Play -destination "id=$id" -derivedDataPath build || code=$?
+          kill $loop; cp /tmp/bot.log shots/
+          sips -Z 1300 -s format jpeg shots/*.png --out shots >/dev/null; rm -f shots/*.png
+          cp ~/Library/Logs/DiagnosticReports/Rykoshet* shots/ 2>/dev/null || true
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
