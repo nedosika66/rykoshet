@@ -104,9 +104,9 @@ save("tv", join([[532, 533]]))
 save("plant", tile(134))
 save("crate", tile(129))
 save("chair", tile(530))
-for i, n in enumerate([343, 344, 345, 370, 371, 372, 424, 425, 426]):
+for i, n in enumerate([370, 371, 372, 397, 398, 399, 424, 425, 426]):
     save(f"rug_{i}", hue(tile(n), 215))
-for i, n in enumerate([346, 347, 348, 373, 374, 375, 427, 428, 429]):
+for i, n in enumerate([373, 374, 375, 400, 401, 402, 427, 428, 429]):
     save(f"rugb_{i}", hue(tile(n), 70))
 
 
