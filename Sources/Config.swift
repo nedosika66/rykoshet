@@ -24,12 +24,21 @@ enum Config {
     static let brakeDamping = 13.0
     static let brakeEndSpeed = 150.0
 
+    // Енергія
+    static let energy = 3
+    static let energyTime = 1.5
+    static let energyPerKill = 1.0
+    static let hopSpeed = 620.0
+    static let hopDamping = 6.0
+    static let hopEndSpeed = 120.0
+
     // Стрільба
     static let magazine = 6
     static let ammoPerKill = 2
     static let shotSpeed = 760.0
     static let shotGap = 0.12
-    static let aimAssist = 42.0
+    static let aimAssist = 48.0
+    static let autoAimRange = 440.0
     static let pickupMagnet = 80.0
 
     // Двері та шум
@@ -83,6 +92,22 @@ enum Config {
     static let boltRange = 170.0
     static let extraMagazine = 3
     static let armorSafeTime = 1.2
+    static let rechargeBoost = 0.35
+    static let adrenalineCombo = 3
+    static let rubberEnergy = 0.25
+    static let twinSpread = 0.09
+    static let quietHearing = 0.6
+    static let extraSlow = 1.0
+    static let shockRadius = 85.0
+    static let shockStun = 0.9
+    static let heavyDoor = 0.5
+    static let lastRoundRadius = 95.0
+    static let magnetBoost = 1.5
+    static let ghostTime = 0.35
+    static let reflexTime = 0.15
+    static let camouflage = 0.8
+    static let splinterRadius = 48.0
+    static let longCombo = 0.6
 
     // Відчуття
     static let zoom = 1.15

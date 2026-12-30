@@ -1,4 +1,3 @@
-import AVFoundation
 import SpriteKit
 import UIKit
 
@@ -6,8 +5,7 @@ import UIKit
 final class AppDelegate: UIResponder, UIApplicationDelegate {
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Гра беззвучна: ambient гарантує, що чужа музика грає далі.
-        try? AVAudioSession.sharedInstance().setCategory(.ambient, options: .mixWithOthers)
+        _ = Sound.shared
         return true
     }
 }

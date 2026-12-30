@@ -4,7 +4,7 @@ import simd
 
 /// Камера, дотики, ефекти та екрани. Механіка живе у World.
 final class GameScene: SKScene {
-    private enum Phase { case playing, covering, choosing, dead, won }
+    private enum Phase { case menu, playing, paused, covering, choosing, dead, won }
     private enum BitKind { case shrink, debris, glow, ring }
 
     private struct Bit {
@@ -23,7 +23,7 @@ final class GameScene: SKScene {
     private let world = World()
     private let eye = SKCameraNode()
     private let hud = SKNode()
-    private let overlay = SKNode()
+    private var panel: Panel?
     private var building = SKNode()
     private var actors = SKNode()
     private var builtFloor = -1
@@ -36,6 +36,7 @@ final class GameScene: SKScene {
     private var deaths = 0
     private var timeScale = 1.0
     private var slowLeft = Config.slowDuration
+    private var pan = 0.0
 
     private var hero = PersonNode(nil)
     private var squash = 0.0
@@ -61,14 +62,16 @@ final class GameScene: SKScene {
     private var drag = Vec.zero
     private var dragPeak = 0.0
     private var buffered: (dir: Vec, power: Double, time: Double)?
-    private var cards: [(frame: CGRect, node: SKNode, upgrade: Upgrade)] = []
-    private var pressed: Int?
+    private var shooters = Set<UITouch>()
 
     private var rounds: [SKSpriteNode] = []
     private let floorLabel = Caption()
     private let comboLabel = Caption()
     private let arrow = Look.sprite("chevron", z: 5, tint: Config.cyan)
     private let slowBar = SKSpriteNode(color: Config.cyan, size: CGSize(width: 46, height: 4))
+    private let marker = Look.sprite("ring", z: Look.Z.aim, tint: Config.pink, glow: true)
+    private var charges: [(back: SKSpriteNode, fill: SKSpriteNode)] = []
+    private let pauseButton = SKNode()
     private let curtain = SKSpriteNode(color: Config.ink, size: .zero)
 
     private let lightTap = UIImpactFeedbackGenerator(style: .light)
@@ -88,23 +91,34 @@ final class GameScene: SKScene {
             eye.addChild(b)
         }
         hud.zPosition = 100
-        overlay.zPosition = 200
         curtain.zPosition = 190
         curtain.isHidden = true
         eye.addChild(hud)
-        eye.addChild(overlay)
         eye.addChild(curtain)
         floorLabel.horizontalAlignmentMode = .left
         comboLabel.horizontalAlignmentMode = .right
         arrow.isHidden = true
         slowBar.zPosition = Look.Z.aim
         addChild(slowBar)
-        [floorLabel, comboLabel, arrow].forEach(hud.addChild)
+        marker.isHidden = true
+        addChild(marker)
+        for x in [-6.0, 6.0] {
+            let bar = SKSpriteNode(color: .white, size: CGSize(width: 6, height: 22))
+            let shade = SKSpriteNode(color: Config.ink, size: bar.size)
+            shade.position = CGPoint(x: 2, y: -2)
+            shade.zPosition = -0.5
+            bar.position.x = x
+            bar.addChild(shade)
+            pauseButton.addChild(bar)
+        }
+        [floorLabel, comboLabel, arrow, pauseButton].forEach(hud.addChild)
+        NotificationCenter.default.addObserver(forName: UIApplication.willResignActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.pause()
+        }
 
         world.onEvent = { [weak self] in self?.handle($0) }
         relayout(size: size, insets: insets, force: true)
-        world.newRun()
-        openFloor(title: true)
+        openMenu()
     }
 
     func relayout(size newSize: CGSize, insets newInsets: UIEdgeInsets, force: Bool = false) {
@@ -115,7 +129,8 @@ final class GameScene: SKScene {
         let w = Double(size.width) / 2, h = Double(size.height) / 2
         let top = h - max(14, Double(insets.top)) - 22
         floorLabel.position = CGPoint(x: -w + 20, y: top)
-        comboLabel.position = CGPoint(x: w - 20, y: top - 6)
+        pauseButton.position = CGPoint(x: w - 32, y: top)
+        comboLabel.position = CGPoint(x: w - 20, y: top - 50)
         curtain.size = CGSize(width: w * 2 + 80, height: h * 2 + 80)
         for b in blobs { b.size = CGSize(width: h * 1.7, height: h * 1.7) }
         layoutRounds()
@@ -135,9 +150,99 @@ final class GameScene: SKScene {
         }
     }
 
+    // MARK: Екрани
+
+    private func show(_ next: Panel?) {
+        panel?.removeFromParent()
+        panel = next
+        guard let next else { return }
+        next.zPosition = 150
+        eye.addChild(next)
+    }
+
+    private func openMenu() {
+        world.newRun()
+        openFloor(title: false, menu: true)
+        phase = .menu
+        hud.isHidden = true
+        showMenu()
+    }
+
+    private func showMenu() {
+        show(Panel.menu(size, play: { [weak self] in self?.startRun() },
+                   settings: { [weak self] in self?.showSettings(false) { self?.showMenu() } }))
+    }
+
+    private func showSettings(_ asking: Bool, back: @escaping () -> Void) {
+        show(Panel.settings(size, asking: asking, reload: { [weak self] in self?.showSettings($0, back: back) }, back: back))
+    }
+
+    private func startRun() {
+        cover { [weak self] in
+            guard let self else { return }
+            self.show(nil)
+            self.runTime = 0
+            self.deaths = 0
+            self.world.newRun()
+            self.openFloor(title: true)
+        }
+    }
+
+    private func pause() {
+        guard phase == .playing, !(world.isLastFloor && world.isCleared) else { return }
+        phase = .paused
+        touch = nil
+        shooters = []
+        buffered = nil
+        Sound.shared.duck(true)
+        showPause()
+    }
+
+    private func showPause() {
+        show(Panel.pause(size, resume: { [weak self] in
+            self?.show(nil)
+            self?.phase = .playing
+            Sound.shared.duck(false)
+        }, restart: { [weak self] in
+            self?.show(nil)
+            Sound.shared.duck(false)
+            self?.respawn()
+        }, settings: { [weak self] in
+            self?.showSettings(false) { self?.showPause() }
+        }, quit: { [weak self] in
+            Sound.shared.duck(false)
+            self?.cover(then: .menu) { self?.openMenu() }
+        }))
+    }
+
+    private func showUpgrades() {
+        phase = .choosing
+        touch = nil
+        show(Panel.upgrades(size, world.offer()) { [weak self] u in
+            Sound.shared.play(.upgrade)
+            self?.world.add(u)
+            self?.cover {
+                self?.show(nil)
+                self?.world.nextFloor()
+                self?.openFloor(title: true)
+            }
+        })
+    }
+
+    private func showVictory() {
+        guard phase == .playing else { return }
+        phase = .won
+        touch = nil
+        let record = Settings.bestTime == 0 || runTime < Settings.bestTime
+        if record { Settings.bestTime = runTime }
+        show(Panel.victory(size, time: runTime, record: record, combo: world.bestCombo, deaths: deaths,
+                      again: { [weak self] in self?.startRun() },
+                      menu: { [weak self] in self?.cover(then: .menu) { self?.openMenu() } }))
+    }
+
     // MARK: Поверхи
 
-    private func openFloor(title: Bool) {
+    private func openFloor(title: Bool, menu: Bool = false) {
         if builtFloor != world.floor {
             building.removeFromParent()
             (building, danceTiles) = Look.building(world.map)
@@ -182,14 +287,31 @@ final class GameScene: SKScene {
         buffered = nil
         squash = 0
         shake = 0
-        slowLeft = Config.slowDuration
+        slowLeft = world.slowDuration
         timeScale = 1
+        hud.isHidden = false
+        shooters = []
         arrow.isHidden = true
         look = clamped(world.pos)
         layoutRounds()
+        layoutCharges()
         refreshHud()
         phase = .playing
+        Sound.shared.music(menu ? "menu" : "floor\(world.floor + 1)")
         if title { showTitle() }
+    }
+
+    private func layoutCharges() {
+        while charges.count < world.maxEnergy {
+            let back = SKSpriteNode(color: Config.ink, size: CGSize(width: 14, height: 7))
+            let fill = SKSpriteNode(color: Config.cyan, size: CGSize(width: 11, height: 4))
+            back.zPosition = Look.Z.aim
+            fill.zPosition = Look.Z.aim + 0.5
+            fill.anchorPoint = CGPoint(x: 0, y: 0.5)
+            addChild(back)
+            addChild(fill)
+            charges.append((back, fill))
+        }
     }
 
     private func showTitle() {
@@ -219,88 +341,20 @@ final class GameScene: SKScene {
         if w > width { l.setScale(width / w) }
     }
 
-    private func cover(_ middle: @escaping () -> Void) {
+    /// Затемнення, під яким міняється сцена. Під час нього гра стоїть.
+    private func cover(then next: Phase = .playing, _ middle: @escaping () -> Void) {
         phase = .covering
         curtain.isHidden = false
         curtain.alpha = 0
-        curtain.run(.sequence([.fadeIn(withDuration: 0.22), .run(middle), .wait(forDuration: 0.12), .fadeOut(withDuration: 0.3), .hide()]))
+        curtain.run(.sequence([.fadeIn(withDuration: 0.22), .run { [weak self] in
+            middle()
+            self?.phase = next
+        }, .wait(forDuration: 0.12), .fadeOut(withDuration: 0.3), .hide()]))
     }
 
     private func refreshHud() {
         floorLabel.write("ПОВЕРХ \(world.floor + 1)", 17, .white)
         for (i, r) in rounds.enumerated() { r.alpha = i < world.ammo ? 1 : 0.22 }
-    }
-
-    // MARK: Екрани
-
-    private func showUpgrades() {
-        phase = .choosing
-        phaseTime = 0
-        let w = min(350, Double(size.width) - 44), h = 104.0
-        let dim = SKSpriteNode(color: Config.ink.withAlphaComponent(0.72), size: curtain.size)
-        overlay.addChild(dim)
-        let title = Look.text("ОБЕРИ ПІДСИЛЕННЯ", 25, .white)
-        fit(title, w)
-        title.position.y = 212
-        title.zPosition = 1
-        overlay.addChild(title)
-        for (i, u) in world.offer().enumerated() {
-            let color = [Config.pink, Config.cyan, Config.gold][i]
-            let node = SKNode()
-            node.position = CGPoint(x: 0, y: 112 - Double(i) * 122)
-            node.zPosition = 1
-            let plate = Look.plate(CGSize(width: w, height: h), color)
-            let icon = Look.symbol(u.symbol, 34, .white)
-            icon.color = color
-            icon.colorBlendFactor = 1
-            icon.position.x = -w / 2 + 46
-            let name = Look.text(u.title, 19, color)
-            let note = Look.text(u.note, 12, .white)
-            for (l, y) in [(name, 14.0), (note, -16.0)] {
-                l.horizontalAlignmentMode = .left
-                l.position = CGPoint(x: -w / 2 + 88, y: y)
-                fit(l, w - 104)
-                l.zPosition = 1
-                node.addChild(l)
-            }
-            icon.zPosition = 1
-            node.addChild(plate)
-            node.addChild(icon)
-            overlay.addChild(node)
-            node.setScale(0.01)
-            node.run(.sequence([.wait(forDuration: Double(i) * 0.07), .scale(to: 1.06, duration: 0.14), .scale(to: 1, duration: 0.07)]))
-            cards.append((CGRect(x: -w / 2, y: Double(node.position.y) - h / 2, width: w, height: h), node, u))
-        }
-    }
-
-    private func showVictory() {
-        phase = .won
-        phaseTime = 0
-        let old = UserDefaults.standard.double(forKey: "bestTime")
-        let record = old == 0 || runTime < old
-        if record { UserDefaults.standard.set(runTime, forKey: "bestTime") }
-        func clockText(_ t: Double) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
-        overlay.addChild(SKSpriteNode(color: Config.ink.withAlphaComponent(0.72), size: curtain.size))
-        let lines: [(String, Double, UIColor, Double)] = [
-            ("БУДИНОК", 44, Config.pink, 150), ("ЗАЧИЩЕНО", 44, Config.cyan, 100),
-            ("ЧАС \(clockText(runTime))", 28, .white, 30),
-            (record ? "НОВИЙ РЕКОРД" : "РЕКОРД \(clockText(old))", 17, Config.gold, -6),
-            ("НАЙКРАЩЕ КОМБО ×\(world.bestCombo)", 17, .white, -44), ("СМЕРТЕЙ: \(deaths)", 17, .white, -74),
-            ("ТАП: ЩЕ РАЗ", 22, Config.gold, -150)
-        ]
-        for (text, size, color, y) in lines {
-            let l = Look.text(text, size, color)
-            fit(l, Double(self.size.width) - 40)
-            l.position.y = y
-            l.zPosition = 1
-            overlay.addChild(l)
-        }
-    }
-
-    private func clearOverlay() {
-        overlay.removeAllChildren()
-        cards = []
-        pressed = nil
     }
 
     // MARK: Дотики
@@ -317,35 +371,33 @@ final class GameScene: SKScene {
     }
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard touch == nil, let t = touches.first else { return }
-        switch phase {
-        case .dead:
-            if phaseTime > 0.2 { respawn() }
-            return
-        case .won:
-            guard phaseTime > 0.8 else { return }
-            cover { [weak self] in
-                guard let self else { return }
-                self.clearOverlay()
-                self.runTime = 0
-                self.deaths = 0
-                self.world.newRun()
-                self.openFloor(title: true)
+        guard phase != .covering else { return }
+        for t in touches {
+            if let panel {
+                guard touch == nil else { continue }
+                touch = t
+                panel.press(t.location(in: eye), delay: phase == .choosing ? 0.4 : 0.15)
+            } else if phase == .dead {
+                if phaseTime > 0.2 { respawn() }
+            } else if phase == .playing {
+                let p = t.location(in: hud)
+                if hypot(p.x - pauseButton.position.x, p.y - pauseButton.position.y) < 32 {
+                    pause()
+                    return
+                }
+                if touch == nil {
+                    touch = t
+                    dragFrom = screen(t)
+                    drag = .zero
+                    dragPeak = 0
+                } else {
+                    // Другий палець стріляє, поки перший цілиться для ривка.
+                    shooters.insert(t)
+                }
+                lightTap.prepare()
+                heavyTap.prepare()
             }
-            return
-        default: break
         }
-        touch = t
-        dragFrom = screen(t)
-        drag = .zero
-        dragPeak = 0
-        if phase == .choosing, phaseTime > 0.35 {
-            let p = t.location(in: eye)
-            pressed = cards.firstIndex { $0.frame.contains(p) }
-            if let pressed { cards[pressed].node.run(.scale(to: 0.94, duration: 0.05)) }
-        }
-        lightTap.prepare()
-        heavyTap.prepare()
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
@@ -355,42 +407,35 @@ final class GameScene: SKScene {
     }
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        for t in touches where shooters.remove(t) != nil {
+            if phase == .playing { world.shoot(at: Vec(t.location(in: self))) }
+        }
         guard let t = touch, touches.contains(t) else { return }
+        touch = nil
+        if let panel {
+            panel.release(t.location(in: eye))
+            return
+        }
+        guard phase == .playing else { return }
         drag = screen(t) - dragFrom
         dragPeak = max(dragPeak, drag.len)
-        if phase == .playing {
-            if drag.len >= Config.minDrag {
-                if world.state == .idle { launch(drag, power) } else { buffered = (drag, power, Config.inputBuffer) }
-            } else if dragPeak < Config.minDrag {
-                world.shoot(at: Vec(t.location(in: self)))
-            }
-        }
-        touch = nil
-        if phase == .choosing, let i = pressed {
-            pressed = nil
-            guard cards[i].frame.contains(t.location(in: eye)) else {
-                cards[i].node.run(.scale(to: 1, duration: 0.05))
-                return
-            }
-            world.add(cards[i].upgrade)
-            cover { [weak self] in
-                self?.clearOverlay()
-                self?.world.nextFloor()
-                self?.openFloor(title: true)
-            }
+        if drag.len >= Config.minDrag {
+            if world.state == .idle { launch(drag, power) } else { buffered = (drag, power, Config.inputBuffer) }
+        } else if dragPeak < Config.minDrag {
+            world.shoot(at: Vec(t.location(in: self)))
         }
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        shooters.subtract(touches)
         guard let t = touch, touches.contains(t) else { return }
         touch = nil
-        if let i = pressed { cards[i].node.run(.scale(to: 1, duration: 0.05)) }
-        pressed = nil
+        panel?.release(nil)
     }
 
     private func launch(_ direction: Vec, _ power: Double) {
         buffered = nil
-        slowLeft = Config.slowDuration
+        slowLeft = world.slowDuration
         timeScale = 1
         world.launch(direction, power: power)
     }
@@ -400,14 +445,26 @@ final class GameScene: SKScene {
         openFloor(title: false)
     }
 
+    private func buzz(_ tap: UIImpactFeedbackGenerator) {
+        if Settings.vibration { tap.impactOccurred() }
+    }
+
     // MARK: Події світу
 
     private func handle(_ event: GameEvent) {
         switch event {
         case .dash:
+            Sound.shared.play(.dash)
             addRing(world.pos, 34, .white)
+        case .tired:
+            Sound.shared.play(.noEnergy)
+            for c in charges {
+                c.back.color = Config.pink
+                c.back.run(.sequence([.wait(forDuration: 0.25), .colorize(with: Config.ink, colorBlendFactor: 1, duration: 0.15)]))
+            }
         case let .bounce(p, n):
-            lightTap.impactOccurred()
+            Sound.shared.play(.bounce)
+            buzz(lightTap)
             squash = 1
             shake = max(shake, 3)
             addRing(p, 46, Config.cyan)
@@ -418,7 +475,8 @@ final class GameScene: SKScene {
             open(t)
         case let .shot(p, dir, hostile):
             shake = max(shake, Config.shakeShot)
-            if !hostile { lightTap.impactOccurred() }
+            if !hostile { buzz(lightTap) }
+            Sound.shared.play(hostile ? .shotEnemy : .shot)
             addGlow(p, 190, hostile ? Config.pink : Config.gold, 0.10, 0.9)
             addGlow(p + dir * 6, 60, .white, 0.07, 1)
             addSparks(p, dir, 4, Config.gold)
@@ -429,37 +487,44 @@ final class GameScene: SKScene {
             addSparks(p, n, 6, Config.gold)
             addGlow(p, 50, Config.gold, 0.08, 0.8)
         case .empty:
+            Sound.shared.play(.empty)
             for r in rounds { r.run(.sequence([.moveBy(x: 4, y: 0, duration: 0.04), .moveBy(x: -8, y: 0, duration: 0.06), .moveBy(x: 4, y: 0, duration: 0.04)])) }
         case let .alert(e):
             people[ObjectIdentifier(e)]?.alert()
+            if e.kind == .boss { Sound.shared.music("boss") }
         case let .stunned(e):
             addRing(e.pos, 30, Config.gold)
         case let .bossHit(p):
-            heavyTap.impactOccurred()
+            Sound.shared.play(.bossHit)
+            buzz(heavyTap)
             shake = max(shake, Config.shakeCrash)
             bleed(p, world.vel.unit, 8)
             addRing(p, 60, Config.pink)
         case let .kill(e, dir, combo):
             kill(e, dir, combo)
         case let .blast(p, r):
+            Sound.shared.play(.shotgun)
             addRing(p, r, Config.gold)
             addGlow(p, r * 3, Config.gold, 0.2, 0.9)
             addSparks(p, .zero, 14, Config.gold)
         case let .bolt(a, b):
             addBolt(a, b)
         case let .pickup(p):
+            Sound.shared.play(.pickup)
             addGlow(p, 70, Config.gold, 0.15, 0.8)
             refreshHud()
         case .armorLost:
-            heavyTap.impactOccurred()
+            Sound.shared.play(.glass)
+            buzz(heavyTap)
             shake = Config.shakeDeath
             addRing(world.pos, 90, Config.cyan)
         case let .died(dir):
-            heavyTap.impactOccurred()
+            buzz(heavyTap)
             shake = Config.shakeDeath
             phase = .dead
             phaseTime = 0
             deaths += 1
+            Sound.shared.play(.death)
             hero.isHidden = true
             bleed(world.pos, dir, 18)
             addDecal("pool", world.pos + dir * 8, tint: Config.blood, z: 0.1)
@@ -472,7 +537,9 @@ final class GameScene: SKScene {
     }
 
     private func kill(_ e: Enemy, _ dir: Vec, _ combo: Int) {
-        heavyTap.impactOccurred()
+        buzz(heavyTap)
+        Sound.shared.play(.kill)
+        if combo > Settings.bestCombo { Settings.bestCombo = combo }
         let boss = e.kind == .boss
         shake = max(shake, Config.shakeKill + Double(min(combo, 6)) + (boss ? 10 : 0))
         people.removeValue(forKey: ObjectIdentifier(e))?.removeFromParent()
@@ -504,8 +571,8 @@ final class GameScene: SKScene {
     }
 
     private func floorCleared() {
+        Sound.shared.play(.clear)
         if world.isLastFloor {
-            phaseTime = 0
             run(.sequence([.wait(forDuration: 1.3), .run { [weak self] in self?.showVictory() }]))
             return
         }
@@ -534,7 +601,8 @@ final class GameScene: SKScene {
 
     private func smash(_ t: Thing, _ dir: Vec) {
         things.removeValue(forKey: ObjectIdentifier(t))?.removeFromParent()
-        lightTap.impactOccurred()
+        buzz(lightTap)
+        Sound.shared.play(t.isGlass ? .glass : .door, t.isDoor || t.isGlass ? 1 : 0.6)
         shake = max(shake, t.isDoor ? Config.shakeCrash : 4)
         let arts = t.isGlass ? ["shard_glass", "shard_glass2"] : ["shard_wood", "shard_wood2"]
         let along = t.flat ? Vec(1, 0) : Vec(0, 1)
@@ -565,7 +633,7 @@ final class GameScene: SKScene {
             }
         }
         let slow = aiming && slowLeft > 0
-        slowLeft = aiming ? max(0, slowLeft - dt) : min(Config.slowDuration, slowLeft + dt)
+        slowLeft = aiming ? max(0, slowLeft - dt) : min(world.slowDuration, slowLeft + dt)
         let target = slow ? Config.slowScale : 1
         timeScale += (target - timeScale) * min(1, dt * 30)
         if abs(timeScale - target) < 0.01 { timeScale = target }
@@ -601,15 +669,34 @@ final class GameScene: SKScene {
         for e in world.enemies {
             let p = e.prev + (e.pos - e.prev) * part
             let away = simd_abs(p - look)
-            people[ObjectIdentifier(e)]?.pose(e, at: p, map: world.map, near: away.x < reach.x && away.y < reach.y, time: clock)
+            people[ObjectIdentifier(e)]?.pose(e, at: p, map: world.map, sight: world.sight, near: away.x < reach.x && away.y < reach.y, time: clock)
         }
         syncBullets(part)
         syncPickups()
         drawAim()
 
+        let shown = phase == .playing && world.state != .dead
+        for (i, c) in charges.enumerated() {
+            let on = shown && i < world.maxEnergy
+            c.back.isHidden = !on
+            c.fill.isHidden = !on
+            let x = at.x + (Double(i) - Double(world.maxEnergy - 1) / 2) * 15
+            c.back.position = CGPoint(x: x, y: at.y - 30)
+            c.fill.position = CGPoint(x: x - 5.5, y: at.y - 30)
+            let part = min(1, max(0, world.energy - Double(i)))
+            c.fill.xScale = max(0.001, part)
+            c.fill.color = part >= 1 ? Config.cyan : .gray
+        }
+        let goal = shown && world.ammo > 0 ? world.target : nil
+        marker.isHidden = goal == nil
+        if let goal {
+            marker.position = (goal.prev + (goal.pos - goal.prev) * part).cg
+            marker.setScale((goal.radius + 11) / 32 * (1 + sin(realClock * 8) * 0.06))
+        }
+
         slowBar.isHidden = !aiming
-        slowBar.position = CGPoint(x: at.x, y: at.y - 34)
-        slowBar.xScale = max(0.001, slowLeft / Config.slowDuration)
+        slowBar.position = CGPoint(x: at.x, y: at.y - 40)
+        slowBar.xScale = max(0.001, slowLeft / world.slowDuration)
         comboLabel.isHidden = world.combo < 2
         comboLabel.alpha = min(1, world.comboLeft * 2)
         arrow.isHidden = true
@@ -633,10 +720,12 @@ final class GameScene: SKScene {
                 node = old
             } else {
                 node = take("bullet", b.hostile ? Config.pink : Config.gold, z: Look.Z.bullet)
-                node.zRotation = b.vel.angle
                 node.size = b.hostile ? CGSize(width: 22, height: 9) : CGSize(width: 30, height: 7)
                 bulletNodes[id] = node
             }
+            // Відбита куля міняє бік просто в польоті.
+            node.color = b.hostile ? Config.pink : Config.gold
+            node.zRotation = b.vel.angle
             node.position = (b.prev + (b.pos - b.prev) * part).cg
         }
         for (id, node) in bulletNodes where !alive.contains(id) {
@@ -701,9 +790,16 @@ final class GameScene: SKScene {
 
     private func moveCamera(_ p: Vec, _ dt: Double) {
         let lead = aiming ? drag.unit * (Config.cameraLead * min(1, max(0, power))) : .zero
-        look += (clamped(p + lead) - look) * (1 - exp(-Config.cameraEase * dt))
+        if phase == .menu {
+            // У меню камера сама гуляє будинком.
+            pan += dt * 0.16
+            look = clamped(world.map.size / 2 + Vec(sin(pan), cos(pan * 0.7)) * (world.map.size * 0.4))
+        } else {
+            look += (clamped(p + lead) - look) * (1 - exp(-Config.cameraEase * dt))
+        }
         shake = max(0, shake - (shake * 9 + 4) * dt)
-        eye.position = CGPoint(x: look.x + Double.random(in: -1...1) * shake, y: look.y + Double.random(in: -1...1) * shake)
+        let jolt = Settings.shaking ? shake : 0
+        eye.position = CGPoint(x: look.x + Double.random(in: -1...1) * jolt, y: look.y + Double.random(in: -1...1) * jolt)
         let lean = world.state == .dash ? -world.vel.x / Config.dashSpeed * Config.cameraTilt : 0
         tilt += (lean - tilt) * (1 - exp(-9 * dt))
         eye.zRotation = tilt

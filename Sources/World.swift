@@ -61,10 +61,13 @@ final class Enemy {
 final class Bullet {
     var pos: Vec
     var prev: Vec
-    let vel: Vec
-    let hostile: Bool
+    var vel: Vec
+    var hostile: Bool
     var life: Double
     var alive = true
+    var bounces = 0
+    var pierce = 0
+    var explosive = false
 
     init(pos: Vec, vel: Vec, hostile: Bool, life: Double) {
         self.pos = pos
@@ -82,42 +85,46 @@ final class Pickup {
 }
 
 enum Upgrade: CaseIterable {
-    case bounce, blast, armor, longer, bolt, magazine
+    case bounce, blast, armor, longer, bolt, magazine, battery, recharge, adrenaline,
+         rubber, ricochet, pierce, twin, lastRound, scavenger, magnet, quiet, slow,
+         shock, ghost, parry, heavyDoors, splinters, reflex, camouflage, longCombo
 
-    var title: String {
+    /// Назва, пояснення, значок і скільки разів можна взяти.
+    var info: (title: String, note: String, symbol: String, limit: Int) {
         switch self {
-        case .bounce: return "+1 ВІДСКОК"
-        case .blast: return "ВИБУХ"
-        case .armor: return "БРОНЯ"
-        case .longer: return "ДОВШИЙ РИВОК"
-        case .bolt: return "БЛИСКАВКА"
-        case .magazine: return "+3 ПАТРОНИ"
-        }
-    }
-    var note: String {
-        switch self {
-        case .bounce: return "Ще один удар об стіну"
-        case .blast: return "Убитий ворог вибухає"
-        case .armor: return "Тримає один удар на поверх"
-        case .longer: return "Летиш на третину далі"
-        case .bolt: return "Б'є ще одного ворога поруч"
-        case .magazine: return "Більший магазин"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .bounce: return "arrow.uturn.right"
-        case .blast: return "burst.fill"
-        case .armor: return "shield.fill"
-        case .longer: return "wind"
-        case .bolt: return "bolt.fill"
-        case .magazine: return "plus.circle.fill"
+        case .bounce: return ("+1 ВІДСКОК", "Ще один удар об стіну за ривок", "arrow.uturn.right", 5)
+        case .blast: return ("ВИБУХ", "Убитий ворог вибухає", "burst.fill", 3)
+        case .armor: return ("БРОНЯ", "Тримає один удар на поверх", "shield.fill", 3)
+        case .longer: return ("ДОВШИЙ РИВОК", "Летиш на третину далі", "wind", 2)
+        case .bolt: return ("БЛИСКАВКА", "Б'є ще одного ворога поруч", "bolt.fill", 3)
+        case .magazine: return ("+3 ПАТРОНИ", "Більший магазин", "plus.circle.fill", 3)
+        case .battery: return ("БАТАРЕЯ", "+1 заряд для ривка", "battery.100", 3)
+        case .recharge: return ("ШВИДКА ЗАРЯДКА", "Енергія відновлюється на третину швидше", "bolt.circle.fill", 3)
+        case .adrenaline: return ("АДРЕНАЛІН", "Комбо від ×3 заряджає повністю", "heart.fill", 1)
+        case .rubber: return ("ГУМОВІ СТІНИ", "Кожен відскок повертає енергію", "arrow.triangle.2.circlepath", 2)
+        case .ricochet: return ("РИКОШЕТНІ КУЛІ", "Куля відскакує від стіни", "arrow.triangle.swap", 3)
+        case .pierce: return ("ПРОБИВНІ КУЛІ", "Куля летить крізь ворога", "arrow.right.to.line", 3)
+        case .twin: return ("ДВІ КУЛІ", "Другий постріл безкоштовно", "equal.circle.fill", 1)
+        case .lastRound: return ("ОСТАННЯ КУЛЯ", "Останній патрон вибухає", "flame.fill", 1)
+        case .scavenger: return ("МАРОДЕР", "+1 патрон з кожного вбитого", "bag.fill", 3)
+        case .magnet: return ("МАГНІТ", "Патрони летять до тебе здалеку", "dot.radiowaves.left.and.right", 2)
+        case .quiet: return ("ГЛУШНИК", "Постріли чути не так далеко", "speaker.slash.fill", 2)
+        case .slow: return ("ДОВГА МИТЬ", "+1 секунда сповільнення", "clock.fill", 3)
+        case .shock: return ("УДАРНА ХВИЛЯ", "Кінець ривка оглушує ворогів поруч", "circle.circle.fill", 2)
+        case .ghost: return ("ПРИВИД", "Мить невразливості після ривка", "moon.fill", 2)
+        case .parry: return ("ВІДБИВАННЯ", "Ривок повертає кулі ворогам", "arrow.left.arrow.right", 1)
+        case .heavyDoors: return ("ВАЖКІ ДВЕРІ", "Двері оглушують далі й довше", "rectangle.portrait.fill", 2)
+        case .splinters: return ("ДРУЗКИ", "Вибиті двері та скло вбивають поруч", "sparkles", 1)
+        case .reflex: return ("ХОЛОДНА КРОВ", "Вороги довше ціляться", "eye.fill", 2)
+        case .camouflage: return ("КАМУФЛЯЖ", "Вороги бачать не так далеко", "eye.slash.fill", 2)
+        case .longCombo: return ("ДОВГЕ КОМБО", "Комбо тримається довше", "timer", 2)
         }
     }
 }
 
 enum GameEvent {
     case dash
+    case tired
     case bounce(Vec, Vec)
     case smash(Thing, Vec)
     case doorOpened(Thing)
@@ -139,7 +146,8 @@ enum GameEvent {
 
 /// Уся механіка: герой, вороги, кулі, двері. Про SpriteKit нічого не знає.
 final class World {
-    enum HeroState { case idle, dash, brake, dead }
+    /// hop: короткий стрибок без енергії, герой у ньому вразливий.
+    enum HeroState { case idle, dash, brake, hop, dead }
 
     var onEvent: (GameEvent) -> Void = { _ in }
 
@@ -153,6 +161,7 @@ final class World {
     private(set) var safeTime = 0.0
     private(set) var hitStop = 0.0
     private(set) var ammo = Config.magazine
+    private(set) var energy = Double(Config.energy)
     private(set) var combo = 0
     private(set) var comboLeft = 0.0
     private(set) var bestCombo = 0
@@ -172,8 +181,11 @@ final class World {
     init() { map = Map(floorPlans[Config.firstFloor]) }
 
     var magazine: Int { Config.magazine + level(.magazine) * Config.extraMagazine }
+    var maxEnergy: Int { Config.energy + level(.battery) }
+    var canDash: Bool { energy >= 1 }
+    var slowDuration: Double { Config.slowDuration + Double(level(.slow)) * Config.extraSlow }
+    private var exposed: Bool { state == .idle || state == .hop }
     var isLastFloor: Bool { floor == floorPlans.count - 1 }
-    var hasArmor: Bool { armor > 0 }
     private func level(_ u: Upgrade) -> Int { upgrades[u] ?? 0 }
     private var maxBounces: Int { Config.dashBounces + level(.bounce) }
 
@@ -188,7 +200,7 @@ final class World {
     func nextFloor() { load(floor + 1) }
     func restartFloor() { load(floor) }
     func add(_ u: Upgrade) { upgrades[u, default: 0] += 1 }
-    func offer() -> [Upgrade] { Array(Upgrade.allCases.shuffled().prefix(3)) }
+    func offer() -> [Upgrade] { Array(Upgrade.allCases.filter { level($0) < $0.info.limit }.shuffled().prefix(3)) }
 
     private func load(_ index: Int) {
         floor = index
@@ -205,6 +217,7 @@ final class World {
         combo = 0
         comboLeft = 0
         ammo = magazine
+        energy = Double(maxEnergy)
         armor = level(.armor)
         isCleared = false
         left = false
@@ -217,14 +230,22 @@ final class World {
     // MARK: Керування
 
     private func reach(_ power: Double) -> Double {
+        guard canDash else { return (Config.hopSpeed - Config.hopEndSpeed) / Config.hopDamping }
         let base = Config.dashShort + (Config.dashLong - Config.dashShort) * min(1, max(0, power))
         return base * pow(Config.longerDash, Double(level(.longer)))
     }
 
     func launch(_ direction: Vec, power: Double) {
         guard state == .idle, !left else { return }
-        vel = direction.unit * Config.dashSpeed
         facing = direction.angle
+        guard canDash else {
+            vel = direction.unit * Config.hopSpeed
+            state = .hop
+            onEvent(.tired)
+            return
+        }
+        vel = direction.unit * Config.dashSpeed
+        energy -= 1
         state = .dash
         distanceLeft = reach(power)
         bouncesLeft = maxBounces
@@ -236,14 +257,25 @@ final class World {
         guard ammo > 0 else { onEvent(.empty); return }
         ammo -= 1
         gunRest = Config.shotGap
-        var aim = point
         let near = enemies.filter { $0.alive && simd_distance($0.pos, point) < Config.aimAssist }
-        if let e = near.min(by: { simd_distance($0.pos, point) < simd_distance($1.pos, point) }) { aim = e.pos }
-        let dir = (aim - pos).unit
+        let picked = near.min { simd_distance($0.pos, point) < simd_distance($1.pos, point) } ?? target
+        let dir = ((picked?.pos ?? point) - pos).unit
         if state == .idle { facing = dir.angle }
-        bullets.append(Bullet(pos: pos, vel: dir * Config.shotSpeed, hostile: false, life: 2))
+        for i in 0...level(.twin) {
+            let b = Bullet(pos: pos, vel: Vec(angle: dir.angle + Double(i) * Config.twinSpread) * Config.shotSpeed, hostile: false, life: 2)
+            b.bounces = level(.ricochet)
+            b.pierce = level(.pierce)
+            b.explosive = ammo == 0 && level(.lastRound) > 0
+            bullets.append(b)
+        }
         onEvent(.shot(pos + dir * 24, dir, false))
-        noise(pos, Config.hearShot)
+        noise(pos, Config.hearShot * pow(Config.quietHearing, Double(level(.quiet))))
+    }
+
+    /// Найближчий ворог, якого видно: у нього полетить куля, куди б не тапнули.
+    var target: Enemy? {
+        enemies.filter { $0.alive && simd_distance($0.pos, pos) < Config.autoAimRange && map.sees(pos, $0.pos) }
+            .min { simd_distance($0.pos, pos) < simd_distance($1.pos, pos) }
     }
 
     /// Прогін тієї самої фізики наперед, тому лінія збігається з ривком.
@@ -292,6 +324,9 @@ final class World {
         let dt = Config.step
         gunRest = max(0, gunRest - dt)
         safeTime = max(0, safeTime - dt)
+        if state != .dash && state != .dead {
+            gain(dt / Config.energyTime * (1 + Double(level(.recharge)) * Config.rechargeBoost))
+        }
         if comboLeft > 0 {
             comboLeft -= dt
             if comboLeft <= 0 { combo = 0 }
@@ -310,6 +345,7 @@ final class World {
         guard state != .dead else { return }
         if enemies.isEmpty && !isCleared {
             isCleared = true
+            bullets = []
             onEvent(.cleared)
         }
         if isCleared, !left, let s = map.stairs {
@@ -322,6 +358,22 @@ final class World {
     }
 
     // MARK: Герой
+
+    private func gain(_ amount: Double) { energy = min(Double(maxEnergy), energy + amount) }
+
+    private func endDash() {
+        state = .brake
+        if level(.ghost) > 0 { safeTime = max(safeTime, Config.ghostTime * Double(level(.ghost))) }
+        guard level(.shock) > 0 else { return }
+        let radius = Config.shockRadius * (1 + 0.4 * Double(level(.shock) - 1))
+        onEvent(.blast(pos, radius))
+        for e in enemies where e.alive && e.kind != .boss && simd_distance(e.pos, pos) < radius && map.sees(pos, e.pos) {
+            e.stun = max(e.stun, Config.shockStun)
+            e.windup = nil
+            e.vel = (e.pos - pos).unit * Config.doorPush
+            onEvent(.stunned(e))
+        }
+    }
 
     private func travel(_ p: inout Vec, _ v: inout Vec) -> Vec? {
         var hit: Vec?
@@ -354,17 +406,19 @@ final class World {
             distanceLeft -= Config.dashSpeed * Config.step
             if let n = hit {
                 onEvent(.bounce(pos - n * Config.heroRadius, n))
+                gain(Double(level(.rubber)) * Config.rubberEnergy)
                 if bouncesLeft > 0 {
                     bouncesLeft -= 1
                 } else {
                     vel *= 0.15
-                    state = .brake
+                    distanceLeft = 0
                 }
             }
-            if distanceLeft <= 0 { state = .brake }
+            if distanceLeft <= 0 { endDash() }
         } else {
             if hit != nil { vel *= 0.3 }
-            vel *= exp(-Config.brakeDamping * Config.step)
+            vel *= exp(-(state == .hop ? Config.hopDamping : Config.brakeDamping) * Config.step)
+            if state == .hop && vel.len < Config.hopEndSpeed { state = .idle }
             if state == .brake && vel.len < Config.brakeEndSpeed { state = .idle }
         }
     }
@@ -374,11 +428,15 @@ final class World {
         t.state = .broken
         onEvent(.smash(t, dir))
         noise(t.center, Config.hearCrash)
+        if level(.splinters) > 0 && (t.isDoor || t.isGlass) {
+            for e in enemies where e.alive && simd_distance(e.pos, t.center) < Config.splinterRadius { damage(e, dir, chain: false) }
+        }
         guard t.isDoor else { return }
+        let heavy = 1 + Double(level(.heavyDoors)) * Config.heavyDoor
         for e in enemies where e.alive && e.kind != .boss {
             let to = e.pos - t.center
-            if to.len < Config.doorReach, simd_dot(to, dir) > -4, map.sees(t.center + dir * 10, e.pos) {
-                e.stun = Config.doorStun
+            if to.len < Config.doorReach * heavy, simd_dot(to, dir) > -4, map.sees(t.center + dir * 10, e.pos) {
+                e.stun = Config.doorStun * heavy
                 e.windup = nil
                 e.vel = to.unit * Config.doorPush
                 onEvent(.stunned(e))
@@ -388,19 +446,20 @@ final class World {
 
     private func collect() {
         guard state != .dead else { return }
+        let pull = Config.pickupMagnet * (1 + Double(level(.magnet)) * Config.magnetBoost)
         for p in pickups where ammo < magazine {
             let to = pos - p.pos
-            if to.len < Config.pickupMagnet && map.sees(p.pos, pos) { p.pos += to.unit * min(to.len, 420 * Config.step) }
+            if to.len < pull && map.sees(p.pos, pos) { p.pos += to.unit * min(to.len, 420 * Config.step) }
             if to.len < 20 {
                 p.taken = true
-                ammo = min(magazine, ammo + Config.ammoPerKill)
+                ammo = min(magazine, ammo + Config.ammoPerKill + level(.scavenger))
                 onEvent(.pickup(p.pos))
             }
         }
     }
 
     private func strike(from dir: Vec) {
-        guard state == .idle, safeTime <= 0, !left else { return }
+        guard exposed, safeTime <= 0, !left else { return }
         if armor > 0 {
             armor -= 1
             safeTime = Config.armorSafeTime
@@ -419,7 +478,7 @@ final class World {
         for e in enemies where e.alive {
             let to = e.pos - pos
             let touch = Config.heroRadius + e.radius
-            if state == .idle {
+            if exposed {
                 if e.kind == .boss && to.len < touch - 2 && e.mood == .attack && e.stun <= 0 { strike(from: -to.unit) }
                 continue
             }
@@ -450,17 +509,15 @@ final class World {
         }
         e.alive = false
         combo += 1
-        comboLeft = Config.comboTime
+        comboLeft = Config.comboTime * (1 + Double(level(.longCombo)) * Config.longCombo)
+        gain(Config.energyPerKill)
+        if level(.adrenaline) > 0 && combo >= Config.adrenalineCombo { energy = Double(maxEnergy) }
         bestCombo = max(bestCombo, combo)
         pickups.append(Pickup(pos: e.pos))
         onEvent(.kill(e, dir, combo))
         guard chain else { return }
         if level(.blast) > 0 {
-            let radius = Config.blastRadius + Config.blastRadiusPerLevel * Double(level(.blast) - 1)
-            onEvent(.blast(e.pos, radius))
-            for o in enemies where o.alive && simd_distance(o.pos, e.pos) < radius + o.radius && map.sees(e.pos, o.pos) {
-                damage(o, (o.pos - e.pos).unit, chain: false)
-            }
+            explode(e.pos, Config.blastRadius + Config.blastRadiusPerLevel * Double(level(.blast) - 1))
         }
         if level(.bolt) > 0 {
             let near = enemies.filter { $0.alive && simd_distance($0.pos, e.pos) < Config.boltRange && map.sees(e.pos, $0.pos) }
@@ -472,6 +529,13 @@ final class World {
         }
     }
 
+    private func explode(_ at: Vec, _ radius: Double) {
+        onEvent(.blast(at, radius))
+        for o in enemies where o.alive && simd_distance(o.pos, at) < radius + o.radius && map.sees(at, o.pos) {
+            damage(o, (o.pos - at).unit, chain: false)
+        }
+    }
+
     private func moveBullets() {
         for b in bullets where b.alive {
             b.prev = b.pos
@@ -480,19 +544,35 @@ final class World {
             let dir = b.vel.unit
             if b.life <= 0 { b.alive = false; continue }
             if let hit = map.hit(b.pos, { $0.stopsBullets }) {
-                b.alive = false
                 if let t = hit.thing, t.smashable { smash(t, dir) }
                 onEvent(.spark(b.prev, -dir))
+                if b.bounces > 0, hit.thing?.smashable != true, let c = map.contact(b.pos, 3, { $0.stopsBullets }) {
+                    b.bounces -= 1
+                    b.pos = b.prev
+                    b.vel -= c.normal * (2 * min(0, simd_dot(b.vel, c.normal)))
+                    continue
+                }
+                b.alive = false
+                if b.explosive { explode(b.prev, Config.lastRoundRadius) }
                 continue
             }
             if b.hostile {
-                if state == .idle && simd_distance(b.pos, pos) < Config.heroRadius + 1 {
+                if state == .dash && level(.parry) > 0 && simd_distance(b.pos, pos) < Config.heroRadius + 14 {
+                    b.hostile = false
+                    b.vel = -b.vel.unit * Config.shotSpeed
+                    b.life = 2
+                    onEvent(.spark(b.pos, -dir))
+                } else if exposed && simd_distance(b.pos, pos) < Config.heroRadius + 1 {
                     b.alive = false
                     strike(from: dir)
                 }
             } else if let e = enemies.first(where: { $0.alive && simd_distance($0.pos, b.pos) < $0.radius + 4 }) {
-                b.alive = false
+                if e.kind != .boss && b.pierce > 0 { b.pierce -= 1 } else { b.alive = false }
                 damage(e, dir, chain: true)
+                if b.explosive {
+                    b.alive = false
+                    explode(b.pos, Config.lastRoundRadius)
+                }
             }
         }
     }
@@ -523,11 +603,13 @@ final class World {
         onEvent(.alert(e))
     }
 
+    var sight: Double { Config.sight * pow(Config.camouflage, Double(level(.camouflage))) }
+
     private func canSee(_ e: Enemy) -> Bool {
         guard state != .dead else { return false }
         let to = pos - e.pos
         let d = to.len
-        let range = e.kind == .boss || e.mood == .attack ? Config.sight * 1.35 : Config.sight
+        let range = e.kind == .boss ? Config.sight * 1.35 : e.mood == .attack ? sight * 1.35 : sight
         guard d < range else { return false }
         let off = abs(remainder(to.angle - e.facing, 2 * .pi))
         let wide = e.mood == .attack ? Config.sightAngle * 1.8 : Config.sightAngle
@@ -693,7 +775,7 @@ final class World {
         if seen && d < range * 1.15 {
             turn(e, to: aim)
             move(e, .zero)
-            if e.rest <= 0 && abs(remainder(aim - e.facing, 2 * .pi)) < 0.25 { e.windup = Config.shotWindup }
+            if e.rest <= 0 && abs(remainder(aim - e.facing, 2 * .pi)) < 0.25 { e.windup = Config.shotWindup + Double(level(.reflex)) * Config.reflexTime }
         } else {
             approach(e, Config.gunnerSpeed * (shotgun ? 1.35 : 1))
         }

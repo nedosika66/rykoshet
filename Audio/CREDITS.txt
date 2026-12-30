@@ -1,0 +1,7 @@
+Музика з OpenGameArt.org, ліцензія CC0:
+music_menu    Midnight Drive            https://opengameart.org/content/midnight-drive
+music_floor1  NIGHTDRIV3R               https://opengameart.org/content/nightdriv3r
+music_floor2  Slampe - Synthwave House  https://opengameart.org/content/slampe-synthwave-house
+music_floor3  Miami Bar Fight           https://opengameart.org/content/miami-bar-fight
+music_boss    Synth/Metal Climax Theme  https://opengameart.org/content/synthmetal-climax-theme
+Гучність вирівняно, тишу на краях обрізано. Звуки ефектів синтезує scripts/sounds.py.

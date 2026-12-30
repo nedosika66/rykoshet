@@ -47,7 +47,7 @@ enum Look {
     /// Готує картинки екранів заздалегідь, щоб гра не смикалась посеред бою.
     static func warmUp() {
         atlas.preload {}
-        for u in Upgrade.allCases { _ = symbol(u.symbol, 34, .white) }
+        for u in Upgrade.allCases { _ = symbol(u.info.symbol, 34, .white) }
     }
 
     static func plate(_ size: CGSize, _ color: UIColor) -> SKSpriteNode {
@@ -303,7 +303,7 @@ final class PersonNode: SKNode {
         mark.run(.sequence([.scale(to: 1.3, duration: 0.08), .scale(to: 1, duration: 0.08), .wait(forDuration: 0.5), .hide()]))
     }
 
-    func pose(_ e: Enemy, at p: Vec, map: Map, near: Bool, time: Double) {
+    func pose(_ e: Enemy, at p: Vec, map: Map, sight: Double, near: Bool, time: Double) {
         position = p.cg
         let stride = min(1, e.vel.len / 60)
         let foot = sin(e.walked * 0.21)
@@ -336,10 +336,10 @@ final class PersonNode: SKNode {
             s.position = CGPoint(x: cos(a) * 17, y: 12 + sin(a) * 8)
         }
         for (i, pip) in pips.enumerated() { pip.isHidden = i >= e.health || e.mood != .attack }
-        drawCone(e, p, map, visible: near && e.stun <= 0 && kind != .boss)
+        drawCone(e, p, map, sight, visible: near && e.stun <= 0 && kind != .boss)
     }
 
-    private func drawCone(_ e: Enemy, _ p: Vec, _ map: Map, visible: Bool) {
+    private func drawCone(_ e: Enemy, _ p: Vec, _ map: Map, _ sight: Double, visible: Bool) {
         cone.isHidden = !visible
         guard visible else { return }
         let path = CGMutablePath()
@@ -347,7 +347,7 @@ final class PersonNode: SKNode {
         let rays = 14
         for i in 0...rays {
             let dir = Vec(angle: e.facing + (Double(i) / Double(rays) * 2 - 1) * Config.sightAngle)
-            path.addLine(to: (dir * map.look(p, dir, Config.sight)).cg)
+            path.addLine(to: (dir * map.look(p, dir, sight)).cg)
         }
         path.closeSubpath()
         cone.path = path
