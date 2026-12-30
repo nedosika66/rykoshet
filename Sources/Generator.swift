@@ -735,14 +735,14 @@ private struct Palette {
                          signs: [("sign_motel", pink), ("sign_1986", gold), ("sign_rooms", cyan)])
         case .street:
             return Palette(wall: 0x3A1F6B, neon: 0xFFB52E, hue: 0.72,
-                         rooms: [s(0x9C8CE8, "check"), s(0x6E72C4, "road"), s(0x6E72C4, "line"), s(0x6E72C4, "lineh"), s(0x8084D6, "zebra"), s(0xFF6FA8, "wood"), s(0x3CCB8E, "grass")],
+                         rooms: [s(0x7D6BD0, "check"), s(0x6E72C4, "road"), s(0x6E72C4, "line"), s(0x6E72C4, "lineh"), s(0x8084D6, "zebra"), s(0xFF6FA8, "wood"), s(0x3CCB8E, "grass")],
                          signs: [("sign_bar", pink), ("sign_taxi", gold), ("sign_coffee", cyan)], wallArt: "wall_brick", neonPower: 0.8, rain: true)
         case .office:
             return Palette(wall: 0x0E2C5C, neon: 0x2CE8FF, hue: 0.52,
                          rooms: [s(0x2FB9FF, "carpet"), s(0x19D6B4, "carpet"), s(0xFF6FB6, "check"), s(0x7C7BFF, "stone"), s(0x25D3D8, "carpet"), s(0x8F6BFF, "check")],
                          signs: [("sign_247", lime), ("sign_sale", pink), ("sign_office", cyan)])
         case .park:
-            return Palette(wall: 0x1D8F62, neon: 0x9CFF6A, hue: 0.42, rooms: [s(0x35C98A, "grass"), s(0xF2B46E, "sand")],
+            return Palette(wall: 0x1D8F62, neon: 0x9CFF6A, hue: 0.42, rooms: [s(0x2BB57A, "grass"), s(0xF2B46E, "sand")],
                          signs: [("sign_park", lime), ("sign_coffee", cyan), ("sign_cinema", pink)], wallArt: "wall_hedge", gapArt: "floor_water", neonPower: 0.35)
         case .club:
             return Palette(wall: 0x200A45, neon: 0xFFC83A, hue: 0.76,
@@ -753,13 +753,13 @@ private struct Palette {
                          signs: [("sign_parking", cyan), ("sign_stop", pink), ("sign_247", lime)], wallArt: "wall_brick")
         case .hospital:
             return Palette(wall: 0x0F4A52, neon: 0x7DFFE0, hue: 0.47,
-                         rooms: [s(0xBFF3EA, "check"), s(0x6FE0D2, "check"), s(0xFF9EC4, "check"), s(0x8FD6FF, "stone")],
+                         rooms: [s(0x5FC4B8, "check"), s(0x3DB3C9, "check"), s(0xE8709F, "check"), s(0x5C9FE0, "stone")],
                          signs: [("sign_hospital", cyan), ("sign_pharmacy", lime), ("sign_stop", pink)])
         case .port:
-            return Palette(wall: 0x5A2230, neon: 0xFF5A4F, hue: 0.58, rooms: [s(0x7FA6D9, "stone"), s(0xFFC94A, "zebra"), s(0xE58A5A, "wood")],
+            return Palette(wall: 0x5A2230, neon: 0xFF5A4F, hue: 0.58, rooms: [s(0x5A7FC0, "stone"), s(0xFFC94A, "zebra"), s(0xE58A5A, "wood")],
                          signs: [("sign_dock", gold), ("sign_cargo", cyan), ("sign_stop", pink)], wallArt: "wall_brick", gapArt: "floor_water", neonPower: 0.7, rain: true)
         case .metro:
-            return Palette(wall: 0x1C1640, neon: 0xB45CFF, hue: 0.80, rooms: [s(0xF0C05A, "check"), s(0x6A5AA8, "bay"), s(0xFF5E7E, "zebra"), s(0x3FC7D6, "carpet")],
+            return Palette(wall: 0x1C1640, neon: 0xB45CFF, hue: 0.80, rooms: [s(0xD6993C, "check"), s(0x6A5AA8, "bay"), s(0xFF5E7E, "zebra"), s(0x3FC7D6, "carpet")],
                          signs: [("sign_metro", pink), ("sign_track", gold), ("sign_coffee", cyan)])
         case .roofs:
             return Palette(wall: 0x33205E, neon: 0x3CF0FF, hue: 0.66, rooms: [s(0x7A86F0, "stone"), s(0xFFB648, "wood"), s(0xD070E8, "asphalt"), s(0x2FC9B8, "carpet")],
