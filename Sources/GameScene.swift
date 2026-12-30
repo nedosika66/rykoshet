@@ -692,6 +692,10 @@ final class GameScene: SKScene {
 
     override func update(_ now: TimeInterval) {
         let dt = last == 0 ? 0 : min(Config.maxFrame, max(0, now - last))
+        if last > 0, now - last > 0.2 || Int(now) % 5 == 0 && Int(now) != Int(now - dt) {
+            let line = String(format: "%.1f frame %.2f phase \(phase) \(session) nodes %d fps %.0f\n", Date().timeIntervalSince1970, now - last, actors.children.count + building.children.count, 1 / max(0.001, now - last))
+            if let h = FileHandle(forWritingAtPath: "/tmp/bot.log") { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); try? h.close() }
+        }
         last = now
         phaseTime += dt
         realClock += dt
@@ -704,6 +708,7 @@ final class GameScene: SKScene {
                 buffered = b.time > dt ? (b.dir, b.power, b.time - dt) : nil
             }
         }
+        autopilot(dt)
         let slow = aiming && slowLeft > 0
         slowLeft = aiming ? max(0, slowLeft - dt) : min(world.slowDuration, slowLeft + dt)
         let target = slow ? Config.slowScale : 1
@@ -1045,5 +1050,31 @@ final class GameScene: SKScene {
             }
             i += 1
         }
+    }
+
+    private static var wait = 1.5
+    private static var picked = false
+    private func autopilot(_ dt: Double) {
+        guard CommandLine.arguments.contains("-bot") else { return }
+        Self.wait -= dt
+        guard Self.wait <= 0 else { return }
+        if phase == .menu {
+            Self.wait = 1
+            let level = CommandLine.arguments.compactMap { $0.hasPrefix("-start") ? Int($0.dropFirst(6)) : nil }.first
+            start(.campaign(level ?? Save.shared.current))
+        }
+        if phase == .choosing, phaseTime > 1 {
+            Self.wait = 2.5
+            start(session.advance(with: session.offer()[0]))
+        }
+        guard phase == .playing, world.state == .idle, world.canDash else { return }
+        Self.wait = 0.5
+        let goal = world.enemies.min { simd_distance($0.pos, world.pos) < simd_distance($1.pos, world.pos) }?.pos ?? world.map.stairs?.center
+        guard let goal else { return }
+        if world.enemies.count % 3 == 1, world.ammo > 0, world.target != nil { world.shoot(at: goal); return }
+        let path = world.map.path(world.pos, goal)
+        var aim = path.first ?? goal
+        for p in path where world.map.isClear(world.pos, p, Config.heroRadius - 1) { aim = p }
+        launch(aim - world.pos, (simd_distance(aim, world.pos) + 10 - Config.dashShort) / (Config.dashLong - Config.dashShort))
     }
 }

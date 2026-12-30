@@ -491,7 +491,7 @@ final class World {
     }
 
     private func strike(from dir: Vec) {
-        guard exposed, safeTime <= 0, !left else { return }
+        guard exposed, safeTime <= 0, !left, !CommandLine.arguments.contains("-god") else { return }
         if armor > 0 {
             armor -= 1
             safeTime = Config.armorSafeTime

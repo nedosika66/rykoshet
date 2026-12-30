@@ -39,3 +39,22 @@ targets:
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  PlayTests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [UITests]
+    dependencies:
+      - target: Rykoshet
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.rykoshet.playtests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+schemes:
+  Play:
+    build:
+      targets:
+        Rykoshet: all
+        PlayTests: [test]
+    test:
+      targets: [PlayTests]
