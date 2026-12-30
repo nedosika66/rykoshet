@@ -139,7 +139,7 @@ enum Look {
         for cells in map.roomCells where cells.count > 8 {
             let spots = cells.map(map.center)
             let lo = spots.reduce(spots[0]) { simd_min($0, $1) }, hi = spots.reduce(spots[0]) { simd_max($0, $1) }
-            let light = sprite("soft", z: Z.light, tint: UIColor(hex: 0xFFF3DC), alpha: map.plan.outdoor ? 0.2 : 0.34, glow: true)
+            let light = sprite("soft", z: Z.light, tint: UIColor(hex: 0xFFF3DC), alpha: map.plan.outdoor ? 0.12 : 0.26, glow: true)
             light.size = CGSize(width: (hi.x - lo.x + t) * 1.25, height: (hi.y - lo.y + t) * 1.25)
             light.position = ((lo + hi) / 2).cg
             root.addChild(light)
@@ -186,10 +186,10 @@ enum Look {
         case .door: (art, z) = ("door", Z.door)
         case .glass: (art, z) = ("glass", Z.door)
         case let .prop(p):
-            let pick = p.variants > 0 ? "_\(Int(t.center.x * 3 + t.center.y * 7) / 22 % p.variants)" : ""
+            let pick = p.variants > 0 ? "_\((Int(t.center.x) / 44 * 73 ^ Int(t.center.y) / 44 * 151) / 4 % p.variants)" : ""
             (art, z) = (p.art + pick, Z.prop)
             if p.glows {
-                let light = sprite("soft", z: Z.light + 0.6, tint: UIColor(hex: 0xFFE9A8), alpha: 0.6, glow: true)
+                let light = sprite("soft", z: Z.light + 0.6, tint: UIColor(hex: 0xFFB04A), alpha: 0.34, glow: true)
                 light.size = CGSize(width: 280, height: 280)
                 node.addChild(light)
             }
@@ -277,7 +277,6 @@ final class PersonNode: SKNode {
         if kind != nil {
             cone.lineWidth = 0
             cone.zPosition = Look.Z.cone
-            cone.blendMode = .add
             addChild(cone)
             mark.position = CGPoint(x: 0, y: 34 * big)
             mark.zPosition = Look.Z.text
@@ -372,6 +371,6 @@ final class PersonNode: SKNode {
         path.closeSubpath()
         cone.path = path
         let color: UIColor = e.mood == .attack ? Config.pink : e.mood == .search ? Config.gold : .white
-        cone.fillColor = color.withAlphaComponent(e.mood == .patrol ? 0.16 : 0.24)
+        cone.fillColor = color.withAlphaComponent(e.mood == .patrol ? 0.15 : 0.22)
     }
 }
